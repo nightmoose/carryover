@@ -83,12 +83,18 @@ def _default_learned_rules_path() -> Path:
 
 
 def _changed_files(root: Path, base: Path) -> set[str]:
-    """Files that are new or whose bytes differ from the base directory."""
+    """Files that are new or whose bytes differ from the base directory.
+
+    `.git` is the workspace's own starting commit, not an agent edit.
+    """
     changed: set[str] = set()
     for path in root.rglob("*"):
         if not path.is_file():
             continue
-        rel = path.relative_to(root).as_posix()
+        rel_path = path.relative_to(root)
+        if ".git" in rel_path.parts:
+            continue
+        rel = rel_path.as_posix()
         other = base / rel
         if not other.is_file() or other.read_bytes() != path.read_bytes():
             changed.add(rel)

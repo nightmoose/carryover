@@ -81,9 +81,27 @@ copy_workspace() {
   rm -rf "$dest"
   mkdir -p "$dest"
   cp -a "$src"/. "$dest"/
+  # A copied .git would make this directory look like a nested checkout of Carryover.
+  find "$dest" -name .git -type d -prune -exec rm -rf {} +
   if [[ "$strip" -eq 1 ]]; then
     rm -rf "$dest/.cursor" "$dest/AGENTS.md" "$dest/CLAUDE.md" "$dest/.mcp.json"
   fi
+}
+
+# cursor-agent loads .cursor/mcp.json only when the workspace is its own git root.
+# Commit the fixture first. connect writes .cursor/, AGENTS.md, CLAUDE.md, and
+# .mcp.json afterwards, and those paths are excluded from this commit.
+commit_workspace_start() {
+  local dest="$1"
+  (
+    cd "$dest"
+    unset GIT_DIR GIT_WORK_TREE
+    git init -q
+    mkdir -p .git/info
+    printf '\n.cursor/\nAGENTS.md\nCLAUDE.md\n.mcp.json\n' >> .git/info/exclude
+    git add -A
+    git -c user.name=carryover -c user.email=carryover@example.invalid commit -q -m "workspace start"
+  )
 }
 
 write_prompt() {
@@ -149,6 +167,7 @@ if [[ "$SKIP_AGENTS" -eq 0 ]]; then
 
   banner "Session 1 ($AGENT_A_ID)"
   copy_workspace "$ROOT/demo/warehouse" "$WS_A" 0
+  commit_workspace_start "$WS_A"
   python3 -m carryover connect --agent "$AGENT_A_KIND" --repo "$WS_A" --datapack "$DATAPACK" --agent-id "$AGENT_A_ID"
   write_prompt "$ROOT/demo/tasks/session1.md" "$OUT/prompt-session1.md"
   run_agent "$AGENT_A_CMD" "$OUT/prompt-session1.md" "$WS_A" | tee "$OUT/session1-agent.json"
@@ -160,6 +179,7 @@ if [[ "$SKIP_AGENTS" -eq 0 ]]; then
   # Fresh copy of the pristine fixture. B must not see A's edited models.
   # The only path for A's lesson is the Meko datapack.
   copy_workspace "$ROOT/demo/warehouse" "$WS_B" 0
+  commit_workspace_start "$WS_B"
   python3 -m carryover connect --agent "$AGENT_B_KIND" --repo "$WS_B" --datapack "$DATAPACK" --agent-id "$AGENT_B_ID"
   write_prompt "$ROOT/demo/tasks/session2.md" "$OUT/prompt-session2.md"
   run_agent "$AGENT_B_CMD" "$OUT/prompt-session2.md" "$WS_B" | tee "$OUT/session2-agent.json"

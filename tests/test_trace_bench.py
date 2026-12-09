@@ -1,11 +1,13 @@
 import json
+import shutil
+import subprocess
 import sys
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from carryover.bench import parse_usage, run_bench
+from carryover.bench import commit_workspace_start, parse_usage, run_bench
 from carryover.cli import main
 from carryover.meko import fetch_call_log
 from carryover.stub import OfflineStub
@@ -372,6 +374,81 @@ def test_bench_fake_agent_counts_only_introduced_violations(tmp_path):
     assert "America/New_York" not in (ROOT / "demo" / "tasks" / "session2.md").read_text(encoding="utf-8")
     saved = json.loads(out.read_text(encoding="utf-8"))
     assert saved["arms"][0]["arm"] == "none"
+
+
+def test_workspace_start_commit_leaves_connect_files_out(tmp_path: Path):
+    src = tmp_path / "src"
+    (src / "models").mkdir(parents=True)
+    (src / "models" / "a.sql").write_text("select 1\n", encoding="utf-8")
+    (src / ".git").mkdir()
+    (src / ".git" / "config").write_text("old history\n", encoding="utf-8")
+    (src / "AGENTS.md").write_text("preexisting protocol\n", encoding="utf-8")
+    (src / ".cursor").mkdir()
+    (src / ".cursor" / "mcp.json").write_text("{}\n", encoding="utf-8")
+    (src / "CLAUDE.md").write_text("claude\n", encoding="utf-8")
+    (src / ".mcp.json").write_text("{}\n", encoding="utf-8")
+    workdir = tmp_path / "workspace"
+    shutil.copytree(src, workdir, ignore=shutil.ignore_patterns(".git"))
+    assert not (workdir / ".git").exists()
+    commit_workspace_start(workdir)
+    head = subprocess.check_output(
+        ["git", "ls-tree", "-r", "HEAD", "--name-only"], cwd=workdir, text=True
+    )
+    assert head.split() == ["models/a.sql"]
+    subject = subprocess.check_output(
+        ["git", "log", "-1", "--format=%s%n%an%n%ae"], cwd=workdir, text=True
+    )
+    assert subject.splitlines() == ["workspace start", "carryover", "carryover@example.invalid"]
+    (workdir / "AGENTS.md").write_text("written by connect\n", encoding="utf-8")
+    (workdir / ".cursor" / "mcp.json").write_text('{"mcpServers":{"meko":{}}}\n', encoding="utf-8")
+    ignored = subprocess.check_output(
+        ["git", "check-ignore", "-v", "AGENTS.md", "CLAUDE.md", ".mcp.json", ".cursor/mcp.json"],
+        cwd=workdir,
+        text=True,
+    )
+    assert "AGENTS.md" in ignored
+    assert ".cursor/mcp.json" in ignored
+    head_after = subprocess.check_output(
+        ["git", "ls-tree", "-r", "HEAD", "--name-only"], cwd=workdir, text=True
+    )
+    assert head_after.split() == ["models/a.sql"]
+
+
+def test_bench_agent_runs_after_workspace_start_commit(tmp_path: Path):
+    stub = OfflineStub()
+    boot = stub.call("conversation_create", agent_id="bench", title="boot", session_id="bench-git")
+    stub.call("datapack_create", name="carryover-demo", conversation_id=boot["id"])
+    marker = tmp_path / "seen.txt"
+    probe = tmp_path / "probe.py"
+    probe.write_text(
+        "import subprocess, sys\n"
+        "from pathlib import Path\n"
+        "wd = Path(sys.argv[2])\n"
+        "log = subprocess.check_output(['git','log','-1','--format=%s'], cwd=wd, text=True).strip()\n"
+        "files = subprocess.check_output(['git','ls-tree','-r','HEAD','--name-only'], cwd=wd, text=True)\n"
+        "agents = (wd / 'AGENTS.md').is_file()\n"
+        "Path(sys.argv[3]).write_text(log + '\\n' + str(agents) + '\\n' + files)\n",
+        encoding="utf-8",
+    )
+    cmd = f"{sys.executable} {probe} {{prompt_file}} {{workdir}} {marker}"
+    out = tmp_path / "bench.json"
+    run_bench(
+        task=ROOT / "demo" / "tasks" / "session2.md",
+        agent_cmd=cmd,
+        base=WAREHOUSE,
+        out=out,
+        arms=["meko"],
+        datapack="carryover-demo",
+        demo=ROOT / "demo",
+        timeout=30,
+        client=stub,
+    )
+    seen = marker.read_text(encoding="utf-8")
+    assert seen.startswith("workspace start\nTrue\n")
+    assert "AGENTS.md" not in seen
+    assert ".cursor/" not in seen
+    assert ".mcp.json" not in seen
+    assert "models/staging/stg_shop__orders.sql" in seen
 
 
 def test_parse_usage_claude_and_cursor_shapes():

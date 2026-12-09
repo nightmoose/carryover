@@ -47,6 +47,15 @@ def test_run_demo_script_is_valid_bash():
     assert "carryover-demo-" in text
     assert "--approve-mcps" in text
     assert "CURSOR_AGENT" in text
+    assert "git init -q" in text
+    assert "git add -A" in text
+    assert 'commit -q -m "workspace start"' in text
+    assert "user.name=carryover" in text
+    assert "user.email=carryover@example.invalid" in text
+    assert ".cursor/" in text
+    for label in ("Session 1", "Session 2"):
+        section = text.split(label, 1)[1].split("banner ", 1)[0]
+        assert section.index("commit_workspace_start") < section.index("carryover connect")
     proc = subprocess.run(["bash", "-n", str(script)], check=False, capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr
 

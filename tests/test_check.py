@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from carryover.check import check
+from carryover.check import _changed_files, check
 
 ROOT = Path(__file__).resolve().parents[1]
 WAREHOUSE = ROOT / "demo" / "warehouse"
@@ -386,3 +386,21 @@ def test_changed_since_ignores_untouched_files(tmp_path: Path):
     assert found
     assert {item.file for item in found} == {"models/staging/stg_shop__refunds.sql"}
     assert "PRJ-TZ-02" in {item.rule_id for item in found}
+
+
+def test_changed_since_skips_git_dir(tmp_path: Path):
+    base = tmp_path / "base"
+    edited = tmp_path / "edited"
+    shutil.copytree(WAREHOUSE, base)
+    shutil.copytree(WAREHOUSE, edited)
+    git_obj = edited / ".git" / "objects" / "ab"
+    git_obj.mkdir(parents=True)
+    (git_obj / "cd").write_bytes(b"not a model")
+    (edited / ".git" / "config").write_text("[core]\n", encoding="utf-8")
+    (base / ".git" / "HEAD").parent.mkdir(parents=True)
+    (base / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    refunds = edited / "models" / "staging" / "stg_shop__refunds.sql"
+    refunds.write_text("select refund_id from {{ source('shop', 'refunds') }}\n", encoding="utf-8")
+    assert _changed_files(edited, base) == {"models/staging/stg_shop__refunds.sql"}
+    assert check(edited, changed_since=base)
+    assert all(".git" not in item.file.split("/") for item in check(edited, changed_since=base))

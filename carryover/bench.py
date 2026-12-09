@@ -5,13 +5,16 @@ with shell-quoted paths. The process runs with its working directory set to
 the workspace. No network is required when the command is a local program.
 
 `base` is the pristine fixture (demo/warehouse). Every arm starts from that
-tree, and violations are counted with check(..., changed_since=base). A fix
-that exists only in another agent's workspace is not on disk here.
+tree, then gets its own `workspace start` commit so the directory is a git
+root (cursor-agent loads `.cursor/mcp.json` only then). Violations are counted
+with check(..., changed_since=base), which ignores `.git`. A fix that exists
+only in another agent's workspace is not on disk here.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import shutil
 import subprocess
@@ -24,6 +27,9 @@ from carryover.check import check
 from carryover.connect import connect
 
 ARMS = ("none", "stuffed", "meko")
+
+# connect writes these after the starting commit. They stay out of that commit.
+_CONNECT_PATHS = (".cursor/", "AGENTS.md", "CLAUDE.md", ".mcp.json")
 
 
 def run_bench(
@@ -146,7 +152,8 @@ def _run_arm(
 ) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix=f"carryover-bench-{arm}-") as tmp:
         workdir = Path(tmp) / "workspace"
-        shutil.copytree(base_path, workdir)
+        shutil.copytree(base_path, workdir, ignore=shutil.ignore_patterns(".git"))
+        commit_workspace_start(workdir)
         prompt = _prompt(arm, task_text, demo_root)
         if arm == "meko":
             connect(agent, workdir, datapack, agent_id=agent_id or "bench-meko", client=client)
@@ -181,6 +188,45 @@ def _run_arm(
             detail = (completed.stderr or completed.stdout or "").strip()
             row["error"] = detail[:500]
         return row
+
+
+def commit_workspace_start(workdir: str | Path) -> None:
+    """Make `workdir` its own git root at one commit, `workspace start`.
+
+    cursor-agent loads `.cursor/mcp.json` only when the workspace is a git
+    repository root. The commit happens before `connect`, and connect's files
+    are excluded so they are not part of that commit.
+    """
+    root = Path(workdir)
+    env = os.environ.copy()
+    env.pop("GIT_DIR", None)
+    env.pop("GIT_WORK_TREE", None)
+    subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True)
+    exclude = root / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    current = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
+    addition = "".join(f"{path}\n" for path in _CONNECT_PATHS)
+    if addition not in current:
+        if current and not current.endswith("\n"):
+            current += "\n"
+        exclude.write_text(current + addition, encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=root, env=env, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=carryover",
+            "-c",
+            "user.email=carryover@example.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "workspace start",
+        ],
+        cwd=root,
+        env=env,
+        check=True,
+    )
 
 
 def _prompt(arm: str, task_text: str, demo_root: Path) -> str:

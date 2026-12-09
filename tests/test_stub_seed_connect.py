@@ -204,6 +204,7 @@ def test_connect_cursor_claude_and_codex(tmp_path: Path, monkeypatch):
     assert f"datapack_id={datapack_id}" in protocol
     assert "cursor-grok" in protocol
     assert 'server named "meko"' in protocol
+    assert "If you cannot see the meko tools, stop and say so instead of working around it" in protocol
     assert "Never write scripts" in protocol
     assert "carryover CLI" in protocol
     assert "curl" in protocol
