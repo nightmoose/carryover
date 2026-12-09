@@ -321,7 +321,7 @@ def test_provenance_not_verified_when_search_misses_this_datapack():
                 "memory_n": 0,
                 "steps": [
                     {"step": "memory_search", "ms": 11, "n": 0},
-                    {"step": "knowledge_base_search", "ms": 9, "n": 4},
+                    {"step": "knowledge_base_search", "ms": 9, "n": 0},
                 ],
             },
             {
@@ -335,8 +335,236 @@ def test_provenance_not_verified_when_search_misses_this_datapack():
             },
         ],
     )
-    assert "not verified: no search on this datapack returned memories" in report.markdown
+    assert "not verified: no search on this datapack returned memories or knowledge-base hits" in report.markdown
     assert "applied by cursor-codex" not in report.markdown
+
+
+def test_knowledge_base_bucket_verifies_promoted_team_lesson():
+    learning_id = "44444444-4444-4444-4444-444444444444"
+    lesson = (
+        "TEAM LESSON (cursor-grok): PRJ-TZ-02 shop created_at is New York local time with no offset. "
+        "Overrides the assume-UTC doc. Apply America/New_York before UTC."
+    )
+    report = render_trace(
+        datapack_name="demo",
+        conversations=[
+            {
+                "id": "a",
+                "agent_id": "cursor-grok",
+                "title": "Revenue and evening orders",
+                "created_at": "2026-01-01T00:00:00Z",
+                "messages": [
+                    {
+                        "message_id": "m1",
+                        "input": "fix",
+                        "output": "fixed orders",
+                        "reasoning": "zone",
+                        "plan": ["fix"],
+                        "metadata": {"kind": "decision", "rule_ids": ["PRJ-TZ-02"]},
+                    }
+                ],
+            },
+            {
+                "id": "b",
+                "agent_id": "cursor-codex",
+                "title": "Refunds staging",
+                "created_at": "2026-01-02T00:00:00Z",
+                "messages": [
+                    {
+                        "message_id": "m2",
+                        "input": "refunds",
+                        "output": "added refunds",
+                        "reasoning": "Applied PRJ-TZ-02 from the team lesson.",
+                        "plan": ["add"],
+                        "metadata": {"kind": "decision", "files": ["models/staging/stg_shop__refunds.sql"]},
+                    }
+                ],
+            },
+        ],
+        memories=[
+            {
+                "id": learning_id,
+                "agent_id": "cursor-grok",
+                "conversation_id": "a",
+                "data": lesson,
+                "promoted": True,
+            }
+        ],
+        metrics={},
+        check_before=None,
+        check_after=None,
+        standard_ids=STANDARDS,
+        datapack_id="dp",
+        calls=[
+            {
+                "id": 8,
+                "conversation_id": "b",
+                "datapack_id": "dp",
+                "tool": "context_search",
+                "ms": 14,
+                "memory_n": 0,
+                "kb_n": 1,
+                "steps": [
+                    {"step": "memory_search", "ms": 4, "n": 0},
+                    {"step": "knowledge_base_search", "ms": 10, "n": 1},
+                ],
+            }
+        ],
+    )
+    assert "learned by cursor-grok in Revenue and evening orders, applied by cursor-codex in Refunds staging" in report.markdown
+    assert "not verified" not in report.markdown
+    assert "PRJ-TZ-02" in report.markdown
+
+
+def test_cited_knowledge_base_ids_are_documents_not_missing_memories():
+    titled = "66666666-6666-6666-6666-666666666666"
+    bare = "77777777-7777-7777-7777-777777777777"
+    report = render_trace(
+        datapack_name="demo",
+        conversations=[
+            {
+                "id": "b",
+                "agent_id": "cursor-codex",
+                "title": "Refunds staging",
+                "created_at": "2026-01-02T00:00:00Z",
+                "messages": [
+                    {
+                        "message_id": "m2",
+                        "input": "refunds",
+                        "output": "added refunds using the timezone ADR",
+                        "reasoning": f"Read document {titled} and {bare}.",
+                        "plan": ["add"],
+                        "metadata": {"kind": "decision", "retrieved": [titled, bare]},
+                    }
+                ],
+            }
+        ],
+        memories=[],
+        metrics={},
+        check_before=None,
+        check_after=None,
+        standard_ids=STANDARDS,
+        datapack_id="dp",
+        calls=[
+            {
+                "id": 3,
+                "conversation_id": "b",
+                "datapack_id": "dp",
+                "tool": "context_search",
+                "ms": 9,
+                "memory_n": 0,
+                "steps": [{"step": "knowledge_base_search", "ms": 9, "n": 2}],
+                "result": {
+                    "results": {
+                        "knowledge_base": [
+                            {
+                                "id": titled,
+                                "document_title": "ADR-0008: Timezone policy",
+                                "chunk_text": "Sources are assumed UTC unless documented.",
+                            },
+                            {"chunk_id": bare, "chunk_text": "no title here"},
+                        ]
+                    }
+                },
+            }
+        ],
+    )
+    blob = report.markdown
+    assert f"document {titled} (knowledge base): ADR-0008: Timezone policy" in blob
+    assert f"document {bare} (knowledge base)" in blob
+    assert "no title here" not in blob
+    assert "Cited memory" not in blob
+    assert "not in the datapack listing" not in blob
+
+
+def test_promoted_lesson_chunk_id_resolves_for_provenance():
+    learning_id = "88888888-8888-8888-8888-888888888888"
+    chunk_id = "99999999-9999-9999-9999-999999999999"
+    lesson = (
+        "TEAM LESSON (cursor-grok): PRJ-TZ-02 shop created_at is New York local time with no offset. "
+        "Overrides the assume-UTC doc. Apply America/New_York before UTC."
+    )
+    report = render_trace(
+        datapack_name="demo",
+        conversations=[
+            {
+                "id": "a",
+                "agent_id": "cursor-grok",
+                "title": "Revenue and evening orders",
+                "created_at": "2026-01-01T00:00:00Z",
+                "messages": [
+                    {
+                        "message_id": "m1",
+                        "input": "fix",
+                        "output": "fixed orders",
+                        "reasoning": "zone",
+                        "plan": ["fix"],
+                        "metadata": {"kind": "decision", "rule_ids": ["PRJ-TZ-02"]},
+                    }
+                ],
+            },
+            {
+                "id": "b",
+                "agent_id": "cursor-codex",
+                "title": "Refunds staging",
+                "created_at": "2026-01-02T00:00:00Z",
+                "messages": [
+                    {
+                        "message_id": "m2",
+                        "input": "refunds",
+                        "output": "added refunds",
+                        "reasoning": "Followed the retrieved lesson.",
+                        "plan": ["add"],
+                        "metadata": {"kind": "decision", "retrieved": [chunk_id]},
+                    }
+                ],
+            },
+        ],
+        memories=[
+            {
+                "id": learning_id,
+                "agent_id": "cursor-grok",
+                "conversation_id": "a",
+                "data": lesson,
+                "promoted": True,
+            }
+        ],
+        metrics={},
+        check_before=None,
+        check_after=None,
+        standard_ids=STANDARDS,
+        datapack_id="dp",
+        calls=[
+            {
+                "id": 11,
+                "conversation_id": "b",
+                "datapack_id": "dp",
+                "tool": "context_search",
+                "ms": 12,
+                "memory_n": 0,
+                "steps": [
+                    {"step": "memory_search", "ms": 3, "n": 0},
+                    {"step": "knowledge_base_search", "ms": 9, "n": 1},
+                ],
+                "result": {
+                    "results": {
+                        "knowledge_base": [
+                            {
+                                "id": chunk_id,
+                                "chunk_text": lesson,
+                            }
+                        ]
+                    }
+                },
+            }
+        ],
+    )
+    blob = report.markdown
+    assert "learned by cursor-grok in Revenue and evening orders, applied by cursor-codex in Refunds staging" in blob
+    assert "not verified" not in blob
+    assert f"document {chunk_id} (knowledge base)" not in blob
+    assert "Cited memory" not in blob
+    assert learning_id in blob
 
 
 def test_bench_fake_agent_counts_only_introduced_violations(tmp_path):

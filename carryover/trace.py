@@ -36,6 +36,8 @@ from carryover.standards import load_standards
 
 _SEARCH_TOOLS = {"context_search", "memory_search", "knowledgebase_search"}
 _MEMORY_STEPS = {"memory_search", "context_search"}
+_KB_STEPS = {"knowledge_base_search", "knowledgebase_search"}
+_KB_BUCKETS = {"knowledge_base", "knowledgebase", "documents", "chunks", "hits"}
 
 _UUID = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
@@ -594,12 +596,21 @@ def _card(
     provenance: list[str] = []
     linked: set[str] = set()
     retrieved = _session_retrieved_memories(calls, session.conversation_id, datapack_id)
-    for memory_id in _cited_ids(message, set(memories)):
-        memory = memories.get(memory_id)
+    documents = _index_call_documents(calls, session.conversation_id, datapack_id)
+    for memory_id in _cited_ids(message, set(memories), documents):
+        memory = _memory_by_id(memories, memory_id)
+        aliases: list[str] = []
         if memory is None:
-            evidence.append(f"Cited memory {memory_id}, which is not in the datapack listing.")
+            memory = _lesson_from_document(memory_id, documents, memories, standard_ids)
+            if memory is not None:
+                aliases = [memory_id]
+        if memory is None:
+            evidence.append(_document_evidence(memory_id, documents))
             continue
-        linked.add(memory_id)
+        real_id = str(memory.get("id") or memory_id)
+        if real_id in linked:
+            continue
+        linked.add(real_id)
         evidence.append(_evidence_line(memory, conversations))
         if _worth_provenance(memory, standard_ids):
             line = _honest_provenance(
@@ -611,6 +622,7 @@ def _card(
                 standard_ids,
                 retrieved,
                 call_log_available=call_log_available,
+                alias_ids=aliases,
             )
             if line:
                 provenance.append(line)
@@ -660,7 +672,7 @@ def _worth_provenance(memory: dict[str, Any], standard_ids: set[str]) -> bool:
     if agent.startswith("carryover-"):
         return False
     meta = _meta(memory.get("metadata"))
-    if meta.get("kind") == "learning":
+    if meta.get("kind") == "learning" or _is_team_lesson(memory):
         return True
     rules = set(_meta_rules(meta) + _rule_ids_in_text(_memory_text(memory)))
     if any(rule not in standard_ids for rule in rules):
@@ -682,6 +694,8 @@ def _rule_match(
     novel = {rule for rule in rules if rule not in standard_ids}
     if meta.get("kind") == "learning":
         target = rules
+    elif _is_team_lesson(memory):
+        target = novel or rules
     elif novel:
         target = novel
     else:
@@ -697,7 +711,9 @@ def _effective_rules(
     meta = _meta(memory.get("metadata"))
     rules = set(_meta_rules(meta) + _rule_ids_in_text(_memory_text(memory)))
     kind = str(meta.get("kind") or "")
-    pure_standard = bool(rules) and rules <= standard_ids and kind != "learning"
+    pure_standard = (
+        bool(rules) and rules <= standard_ids and kind != "learning" and not _is_team_lesson(memory)
+    )
     if not pure_standard:
         rules |= novel_by_convo.get(str(memory.get("conversation_id") or ""), set())
     if kind == "learning":
@@ -714,7 +730,11 @@ def _novel_rules(convo: dict[str, Any], standard_ids: set[str]) -> set[str]:
     return {rule for rule in found if rule not in standard_ids}
 
 
-def _cited_ids(message: dict[str, Any], known: set[str]) -> list[str]:
+def _cited_ids(
+    message: dict[str, Any],
+    known: set[str],
+    documents: dict[str, dict[str, str]] | None = None,
+) -> list[str]:
     meta = _meta(message.get("metadata"))
     found: list[str] = []
     for key in ("memory_id", "memory_ids", "retrieved_memory_ids", "evidence_ids"):
@@ -723,10 +743,15 @@ def _cited_ids(message: dict[str, Any], known: set[str]) -> list[str]:
         found.extend(_ids_in_retrieved(meta.get(key)))
     text = " ".join(_clean(message.get(key)) for key in ("reasoning", "output", "input"))
     known_folded = {item.lower(): item for item in known}
+    documents = documents or {}
     for match in _UUID.findall(text):
         canonical = known_folded.get(match.lower())
         if canonical:
             found.append(canonical)
+            continue
+        doc = documents.get(match.lower())
+        if doc and doc.get("id"):
+            found.append(doc["id"])
     return _unique(found)
 
 
@@ -772,6 +797,153 @@ def _search_labels(value: Any) -> list[str]:
     return []
 
 
+def _is_team_lesson(memory: dict[str, Any]) -> bool:
+    return _memory_text(memory).lstrip().startswith("TEAM LESSON")
+
+
+def _is_learning_memory(memory: dict[str, Any], standard_ids: set[str]) -> bool:
+    agent = str(memory.get("agent_id") or "")
+    if agent.startswith("carryover-"):
+        return False
+    if _is_team_lesson(memory) or _meta(memory.get("metadata")).get("kind") == "learning":
+        return True
+    rules = set(_rule_ids_in_text(_memory_text(memory)))
+    return any(rule not in standard_ids for rule in rules)
+
+
+def _memory_by_id(memories: dict[str, dict[str, Any]], memory_id: str) -> dict[str, Any] | None:
+    if memory_id in memories:
+        return memories[memory_id]
+    folded = memory_id.lower()
+    for key, memory in memories.items():
+        if key.lower() == folded:
+            return memory
+    return None
+
+
+def _document_evidence(cited_id: str, documents: dict[str, dict[str, str]]) -> str:
+    label = f"document {cited_id} (knowledge base)"
+    doc = documents.get(cited_id.lower())
+    title = (doc or {}).get("title") or ""
+    if title:
+        return f"{label}: {title}"
+    return label
+
+
+def _lesson_from_document(
+    cited_id: str,
+    documents: dict[str, dict[str, str]],
+    memories: dict[str, dict[str, Any]],
+    standard_ids: set[str],
+) -> dict[str, Any] | None:
+    """Map a knowledge-base chunk id back to the promoted lesson it carries."""
+    doc = documents.get(cited_id.lower())
+    if not doc:
+        return None
+    memory_id = doc.get("memory_id") or ""
+    if memory_id:
+        memory = _memory_by_id(memories, memory_id)
+        if memory is not None and _is_learning_memory(memory, standard_ids):
+            return memory
+    text = doc.get("text") or ""
+    prefix = text.lstrip().startswith("TEAM LESSON")
+    doc_rules = set(_rule_ids_in_text(text))
+    if not prefix and not doc_rules:
+        return None
+    matches: list[dict[str, Any]] = []
+    for memory in memories.values():
+        if not _is_learning_memory(memory, standard_ids):
+            continue
+        memory_text = _memory_text(memory)
+        shared = doc_rules & set(_rule_ids_in_text(memory_text))
+        novel_shared = {rule for rule in shared if rule not in standard_ids}
+        same_lesson = prefix and memory_text.lstrip().startswith("TEAM LESSON")
+        if novel_shared or same_lesson:
+            matches.append(memory)
+    if not matches:
+        return None
+    folded = text.lower()
+    for memory in matches:
+        if str(memory.get("id") or "").lower() in folded:
+            return memory
+    return matches[0]
+
+
+def _index_call_documents(
+    calls: list[dict[str, Any]],
+    conversation_id: str,
+    datapack_id: str,
+) -> dict[str, dict[str, str]]:
+    """id -> {id, title, text, memory_id} from this session's search payloads."""
+    index: dict[str, dict[str, str]] = {}
+    for row in _matching_calls(calls, conversation_id, datapack_id):
+        for key in ("result", "response", "output", "data"):
+            _harvest_documents(row.get(key), index)
+        for step in row.get("steps") or []:
+            if isinstance(step, dict):
+                _harvest_documents(step, index)
+    return index
+
+
+def _harvest_documents(node: Any, index: dict[str, dict[str, str]]) -> None:
+    if isinstance(node, str):
+        stripped = node.strip()
+        if not stripped or stripped[0] not in "{[":
+            return
+        try:
+            node = json.loads(stripped)
+        except json.JSONDecodeError:
+            return
+    if isinstance(node, list):
+        for item in node:
+            _harvest_documents(item, index)
+        return
+    if not isinstance(node, dict):
+        return
+    _record_document_hit(node, index)
+    for key, value in node.items():
+        if isinstance(value, (dict, list)) or (isinstance(value, str) and value.strip()[:1] in "{["):
+            if key in _KB_BUCKETS or key in {"results", "result", "response", "output", "data"} or isinstance(value, (dict, list)):
+                _harvest_documents(value, index)
+
+
+def _record_document_hit(node: dict[str, Any], index: dict[str, dict[str, str]]) -> None:
+    text = _first_text_field(node, ("chunk_text", "text", "content"))
+    title = _first_text_field(node, ("document_title", "filename", "document_name", "title"))
+    meta = node.get("metadata_filters") if isinstance(node.get("metadata_filters"), dict) else {}
+    if not meta and isinstance(node.get("metadata"), dict):
+        meta = node["metadata"]
+    memory_id = str(meta.get("memory_id") or node.get("memory_id") or "")
+    knowledgeish = bool(text) or any(
+        node.get(key) for key in ("document_title", "filename", "document_name", "document_id", "chunk_id", "chunk_text")
+    )
+    if not knowledgeish:
+        return
+    ids: list[str] = []
+    for key in ("id", "document_id", "chunk_id", "chunk_uuid", "document_key"):
+        value = node.get(key)
+        if isinstance(value, str) and value.strip():
+            ids.append(value.strip())
+    if title == text:
+        title = ""
+    for item in ids:
+        slot = index.setdefault(item.lower(), {"id": item, "title": "", "text": "", "memory_id": ""})
+        if title and not slot["title"]:
+            slot["title"] = title
+        if text and not slot["text"]:
+            slot["text"] = text
+        if memory_id and not slot["memory_id"]:
+            slot["memory_id"] = memory_id
+
+
+def _first_text_field(node: dict[str, Any], keys: tuple[str, ...]) -> str:
+    for key in keys:
+        value = node.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
 def _evidence_line(memory: dict[str, Any], conversations: dict[str, dict[str, Any]]) -> str:
     agent, title = _origin(memory, conversations)
     text = _excerpt(_memory_text(memory), 280)
@@ -795,6 +967,7 @@ def _honest_provenance(
     standard_ids: set[str],
     retrieved_memories: bool,
     call_log_available: bool = True,
+    alias_ids: list[str] | None = None,
 ) -> str | None:
     claim = _provenance_line(memory, session, conversations)
     if not claim:
@@ -802,8 +975,8 @@ def _honest_provenance(
     if not call_log_available:
         return "not verified: call log unavailable"
     if not retrieved_memories:
-        return "not verified: no search on this datapack returned memories"
-    if not _decision_cites(message, memory, novel_by_convo, standard_ids):
+        return "not verified: no search on this datapack returned memories or knowledge-base hits"
+    if not _decision_cites(message, memory, novel_by_convo, standard_ids, alias_ids=alias_ids):
         return "not verified: decision does not cite the learning memory id or its rule id"
     return claim
 
@@ -813,6 +986,7 @@ def _decision_cites(
     memory: dict[str, Any],
     novel_by_convo: dict[str, set[str]],
     standard_ids: set[str],
+    alias_ids: list[str] | None = None,
 ) -> bool:
     """True when retrieved, cited, or the reasoning names this lesson or its rule."""
     meta = _meta(message.get("metadata"))
@@ -823,13 +997,17 @@ def _decision_cites(
             _clean(message.get("reasoning")),
         ]
     )
+    folded = haystack.lower()
     memory_id = str(memory.get("id") or "")
-    if memory_id and memory_id.lower() in haystack.lower():
+    if memory_id and memory_id.lower() in folded:
         return True
+    for alias in alias_ids or []:
+        if alias and alias.lower() in folded:
+            return True
     rules = _effective_rules(memory, novel_by_convo, standard_ids)
     novel = {rule for rule in rules if rule not in standard_ids}
     tokens = novel or set()
-    if _meta(memory.get("metadata")).get("kind") == "learning":
+    if _meta(memory.get("metadata")).get("kind") == "learning" or _is_team_lesson(memory):
         tokens |= set(_meta_rules(_meta(memory.get("metadata"))))
     return any(rule and rule in haystack for rule in tokens)
 
@@ -839,16 +1017,26 @@ def _session_retrieved_memories(
     conversation_id: str,
     datapack_id: str,
 ) -> bool:
+    """Condition (a): a search on this datapack returned hits in memory or knowledge base.
+
+    Promoted lessons are retrieved from the knowledge-base bucket, not the memory bucket.
+    """
     for row in _matching_calls(calls, conversation_id, datapack_id):
         tool = str(row.get("tool") or "")
-        if tool not in {"context_search", "memory_search"}:
+        if tool not in _SEARCH_TOOLS:
             continue
-        if _as_int(row.get("memory_n")) > 0:
+        if _as_int(row.get("memory_n")) > 0 or _as_int(row.get("kb_n")) > 0:
             return True
+        for key in ("knowledge_base_n", "knowledge_n"):
+            if _as_int(row.get(key)) > 0:
+                return True
         for step in row.get("steps") or []:
             if not isinstance(step, dict):
                 continue
-            if str(step.get("step") or "") in _MEMORY_STEPS and _as_int(step.get("n")) > 0:
+            if _as_int(step.get("n")) <= 0:
+                continue
+            name = str(step.get("step") or "")
+            if name in _MEMORY_STEPS or name in _KB_STEPS or "knowledge_base" in name:
                 return True
     return False
 

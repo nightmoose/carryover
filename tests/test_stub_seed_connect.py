@@ -209,6 +209,11 @@ def test_connect_cursor_claude_and_codex(tmp_path: Path, monkeypatch):
     assert "carryover CLI" in protocol
     assert "curl" in protocol
     assert "context_search" in protocol
+    assert "TEAM LESSON (cursor-grok):" in protocol
+    assert "what it overrides" in protocol
+    assert "shop created_at" in protocol
+    assert "shop amounts" in protocol
+    assert "overrides them when they conflict" in protocol
     assert "memory_promote" in protocol
     assert "artifact_put" in protocol
     assert '"retrieved"' in protocol

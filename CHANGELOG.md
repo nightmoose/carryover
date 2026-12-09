@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- 0.3.2 the protocol makes a promoted TEAM LESSON searchable by source column and overriding when it conflicts with stored docs, and trace counts a knowledge-base hit as that lesson's provenance — written with the Cursor agent CLI (grok-4.7) because Claude Code was at its usage limit
+
 ## 0.3.1
 
 - 0.3.1 each workspace is its own git repo at a shared `workspace start` commit so cursor-agent loads the meko MCP config, and the protocol says to stop when those tools are missing — written with the Cursor agent CLI (grok-4.7) because Claude Code was at its usage limit
