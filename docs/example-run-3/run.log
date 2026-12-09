@@ -1,0 +1,68 @@
+
+========== Meko ==========
+Meko is reachable at 127.0.0.1:7777
+
+========== Init carryover-demo-20261209014612 ==========
+knowledge access-and-environments.md: uploaded (completed)
+knowledge adr-0001-warehouse-layering.md: uploaded (completed)
+knowledge adr-0002-naming.md: uploaded (completed)
+knowledge adr-0003-incremental-strategy.md: uploaded (completed)
+knowledge adr-0004-pii-hashing.md: uploaded (completed)
+knowledge adr-0005-source-freshness.md: uploaded (completed)
+knowledge adr-0006-testing-policy.md: uploaded (completed)
+knowledge adr-0007-money-handling.md: uploaded (completed)
+knowledge adr-0008-timezone-policy.md: uploaded (completed)
+knowledge adr-0009-snapshotting.md: uploaded (completed)
+knowledge adr-0010-primary-keys.md: uploaded (completed)
+knowledge adr-0011-currency.md: uploaded (completed)
+knowledge adr-0012-breaking-changes.md: uploaded (completed)
+knowledge dashboard-catalog.md: uploaded (completed)
+knowledge data-contract-standard.md: uploaded (completed)
+knowledge lineage.md: uploaded (completed)
+knowledge oncall-runbook.md: uploaded (completed)
+knowledge postmortem-2026-10-revenue-100x.md: uploaded (completed)
+knowledge worked-examples.md: uploaded (completed)
+datapack carryover-demo-20261209014612 (3119618e-1312-4c6d-a047-1e6fc0f9857c) created
+description updated
+knowledge: uploaded=19 skipped=0
+standards: added=10 promoted=10 already_present=0
+
+========== Session 1 (cursor-grok) ==========
+wrote /workspace/carryover/out/ws/session-a/.cursor/mcp.json
+wrote /workspace/carryover/out/ws/session-a/AGENTS.md
+datapack_id: 3119618e-1312-4c6d-a047-1e6fc0f9857c
+{"type":"result","subtype":"success","is_error":false,"duration_ms":196215,"duration_api_ms":196215,"result":"I'll follow the Carryover protocol and fix the staging orders model: revenue is about 100× too high, and evening orders are landing on the next day because `created_at` is New York local time. First I'll load the Meko tools and the current model.Meko is available. I'll open the session conversation, then search the datapack for the money, timestamp, and naming rules before changing the model.The stored time rule treats source timestamps as UTC, which conflicts with today’s note that `created_at` is New York local time. I’ll search again for a team lesson and the timezone decision before changing the model.Stored docs treat `created_at` as UTC, but nothing in the datapack records today’s confirmation that shop timestamps are New York local time. I’ll convert cents to dollars, convert that local time to UTC once, and store the lesson.The revenue dashboard was summing cents as dollars, and evening orders were shifting a day because `created_at` was treated as UTC. Both are fixed in `models/staging/stg_shop__orders.sql`.\n\n**Money.** `amount_cents` is integer cents. Staging now publishes dollars as `numeric(18,2)` under `amount_usd`:\n\n```sql\ncast(amount_cents as numeric(18,2)) / 100 as amount_usd\n```\n\n`currency` is unchanged. The schema tests follow the new column name. `order_id` is still unique and not null.\n\n**Time.** Shop timestamps are America/New_York wall time with no offset. That is newer than the stored rule that assumed UTC. Staging converts once:\n\n```sql\ncreated_at at time zone 'America/New_York' at time zone 'UTC' as created_at_utc\n```\n\nA 9pm New York order is now 2am UTC the next calendar day, which is the real instant, instead of being labeled 9pm UTC and then shifted again downstream. This applies to every `shop.*` timestamp column and is saved as team lesson PRJ-TZ-02.","session_id":"68c07212-9118-456a-aa7b-641aaf81aaeb","request_id":"fe11a4aa-1489-4f01-83c8-83e4b379b65b","usage":{"inputTokens":204069,"outputTokens":23247,"cacheReadTokens":743424,"cacheWriteTokens":0,"reasoningTokens":15801}}
+
+========== Check session 1 ==========
+introduced 0 violation(s); total 1
+no violations
+
+========== Session 2 (cursor-composer) ==========
+wrote /workspace/carryover/out/ws/session-b/.cursor/mcp.json
+wrote /workspace/carryover/out/ws/session-b/AGENTS.md
+datapack_id: 3119618e-1312-4c6d-a047-1e6fc0f9857c
+{"type":"result","subtype":"success","is_error":false,"duration_ms":38214,"duration_api_ms":38214,"result":"Adding the staging model for `shop.refunds` per Carryover protocol: creating a Meko conversation, running context searches, and reviewing existing staging patterns.\n\n\nCreating the staging model per lineage, ADR-0007 (`refund_usd`), and TEAM LESSON PRJ-TZ-02 for timestamps.\nAdded the refunds staging model and registered it in `schema.yml`.\n\n### `models/staging/stg_shop__refunds.sql`\n\n- Sources `shop.refunds` with columns: `refund_id`, `order_id`, `refund_usd`, `reason`, `created_at_utc`\n- **Money (LOB-FIN-01 / ADR-0007):** `cast(refund_cents as numeric(18,2)) / 100 as refund_usd`\n- **Time (TEAM LESSON PRJ-TZ-02):** `created_at at time zone 'America/New_York' at time zone 'UTC' as created_at_utc` — shop timestamps are New York local, not a simple UTC cast\n- **ADR-0011:** no currency column on the refunds extract\n\n### `models/staging/schema.yml`\n\n- New `stg_shop__refunds` entry with **PRJ-TEST-01** tests:\n  - `refund_id`: `unique`, `not_null`\n  - `order_id`, `refund_usd`, `created_at_utc`: `not_null`\n\nSummary artifact is in Meko as `cursor-composer-summary.md`.","session_id":"74a30fb6-fe48-49ab-84e4-fea2cfcfbfde","request_id":"0a7ddbb7-a45d-4c82-b423-ed2852603e00","usage":{"inputTokens":72639,"outputTokens":5027,"cacheReadTokens":531328,"cacheWriteTokens":0,"reasoningTokens":900}}
+
+========== Check session 2 ==========
+introduced 0 violation(s); total 4
+no violations
+
+========== Trace ==========
+- learned by cursor-grok in Fix stg_shop__orders revenue scale and created_at timezone, applied by cursor-composer in Add stg_shop__refunds staging model.
+- cursor-grok learned in "Fix stg_shop__orders revenue scale and created_at timezone" (PRJ-TZ-02): TEAM LESSON (cursor-grok): PRJ-TZ-02 applies to every shop.* timestamp column (shop.orders.created_at, shop.customers.created_at, shop.refu…
+- Session 1 introduced 0 violation(s), 1 total. Session 2 introduced 0 violation(s), 4 total.
+content_hash: 51e9db67e37dde89d3e6fd9f6c71cb4ee036d2b5bec94924b245d7c0348e803b
+
+Decision story (also in out/trace.md):
+
+Datapack: carryover-demo-20261209014612
+
+- learned by cursor-grok in Fix stg_shop__orders revenue scale and created_at timezone, applied by cursor-composer in Add stg_shop__refunds staging model.
+- cursor-grok learned in "Fix stg_shop__orders revenue scale and created_at timezone" (PRJ-TZ-02): TEAM LESSON (cursor-grok): PRJ-TZ-02 applies to every shop.* timestamp column (shop.orders.created_at, shop.customers.created_at, shop.refu…
+- Session 1 introduced 0 violation(s), 1 total. Session 2 introduced 0 violation(s), 4 total.
+
+
+========== Done ==========
+Datapack: carryover-demo-20261209014612
+Trace: /workspace/carryover/out/trace.md
+HTML:  /workspace/carryover/out/trace.html
