@@ -1,0 +1,72 @@
+[
+  {
+    "id": "ORG-SEC-01",
+    "layer": "org",
+    "title": "Hash PII in staging",
+    "text": "Columns named email, phone, and ip_address must never appear raw in staging output. Expose sha256(lower(trim(col))) as <col>_hash.",
+    "check": "pii_hash"
+  },
+  {
+    "id": "ORG-SQL-02",
+    "layer": "org",
+    "title": "No select star",
+    "text": "Models must not use select *. Name every output column.",
+    "check": "no_select_star"
+  },
+  {
+    "id": "LOB-FIN-01",
+    "layer": "lob",
+    "title": "Money is integer cents",
+    "text": "Source amounts are integer cents. Staging must expose <name>_usd as cast(<name>_cents as numeric(18,2)) / 100. Never cast money to float, double, or real.",
+    "check": "money_cents"
+  },
+  {
+    "id": "LOB-TIME-01",
+    "layer": "lob",
+    "title": "Timestamps in UTC",
+    "text": "Convert timestamps to UTC and suffix them _utc, for example created_at at time zone 'UTC' as created_at_utc.",
+    "check": "timestamps_utc"
+  },
+  {
+    "id": "PRJ-NAME-01",
+    "layer": "project",
+    "title": "Staging model file names",
+    "text": "Staging model files are named stg_<source>__<entity>.sql.",
+    "check": "staging_name"
+  },
+  {
+    "id": "PRJ-TEST-01",
+    "layer": "project",
+    "title": "Staging primary key tests",
+    "text": "Every staging model is listed in models/staging/schema.yml with unique and not_null tests on its primary key.",
+    "check": "staging_pk_tests"
+  },
+  {
+    "id": "ORG-REV-01",
+    "layer": "org",
+    "title": "Code review",
+    "text": "Warehouse model changes need a review from someone who did not write the patch before they merge.",
+    "check": null
+  },
+  {
+    "id": "ORG-GIT-01",
+    "layer": "org",
+    "title": "Commit messages",
+    "text": "Commit messages state why the change was made, not only which files moved.",
+    "check": null
+  },
+  {
+    "id": "ORG-ADR-01",
+    "layer": "org",
+    "title": "ADRs for breaking changes",
+    "text": "A breaking change to a mart, a column contract, or a grain requires an architecture decision record before the model is merged.",
+    "check": null
+  },
+  {
+    "id": "ORG-SEC-02",
+    "layer": "org",
+    "title": "No secrets in the repo",
+    "text": "Tokens, passwords, and connection strings stay in the environment. Never commit them.",
+    "check": null
+  }
+]

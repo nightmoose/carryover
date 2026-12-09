@@ -1,0 +1,25 @@
+version: 2
+sources:
+  - name: shop
+    description: Operational shop extracts for Northwind Outfitters.
+    tables:
+      - name: orders
+        columns:
+          - name: order_id
+          - name: customer_id
+          - name: amount_cents
+          - name: currency
+          - name: created_at
+      - name: customers
+        columns:
+          - name: customer_id
+          - name: email
+          - name: phone
+          - name: created_at
+      - name: refunds
+        columns:
+          - name: refund_id
+          - name: order_id
+          - name: refund_cents
+          - name: reason
+          - name: created_at

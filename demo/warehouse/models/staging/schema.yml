@@ -1,0 +1,35 @@
+version: 2
+models:
+  - name: stg_shop__customers
+    description: Staged shoppers with hashed contact columns.
+    columns:
+      - name: customer_id
+        tests:
+          - unique
+          - not_null
+      - name: email_hash
+        tests:
+          - not_null
+      - name: phone_hash
+        tests:
+          - not_null
+      - name: created_at_utc
+        tests:
+          - not_null
+  - name: stg_shop__orders
+    description: Staged orders. Revenue is wrong until amount_cents is converted.
+    columns:
+      - name: order_id
+        tests:
+          - unique
+          - not_null
+      - name: customer_id
+        tests:
+          - not_null
+      - name: revenue
+        tests:
+          - not_null
+      - name: currency
+      - name: created_at_utc
+        tests:
+          - not_null

@@ -1,0 +1,9 @@
+name: northwind_outfitters
+version: "1.0.0"
+config-version: 2
+profile: northwind_outfitters
+model-paths: ["models"]
+models:
+  northwind_outfitters:
+    staging:
+      +materialized: view
