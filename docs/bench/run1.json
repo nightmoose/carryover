@@ -1,0 +1,45 @@
+{
+  "task": "demo/tasks/session2.md",
+  "base": "demo/warehouse",
+  "datapack": "carryover-demo-20261209004445",
+  "arms": [
+    {
+      "arm": "none",
+      "violations": 2,
+      "rule_ids": [
+        "LOB-FIN-01",
+        "PRJ-TZ-02"
+      ],
+      "input_tokens": 32806,
+      "output_tokens": 1844,
+      "cache_read_tokens": 104064,
+      "est_prompt_tokens": 26,
+      "seconds": 22.893,
+      "returncode": 0
+    },
+    {
+      "arm": "stuffed",
+      "violations": 1,
+      "rule_ids": [
+        "PRJ-TZ-02"
+      ],
+      "input_tokens": 48015,
+      "output_tokens": 1552,
+      "cache_read_tokens": 310016,
+      "est_prompt_tokens": 32863,
+      "seconds": 20.921,
+      "returncode": 0
+    },
+    {
+      "arm": "meko",
+      "violations": 0,
+      "rule_ids": [],
+      "input_tokens": 70259,
+      "output_tokens": 5112,
+      "cache_read_tokens": 197376,
+      "est_prompt_tokens": 31,
+      "seconds": 43.959,
+      "returncode": 0
+    }
+  ]
+}
