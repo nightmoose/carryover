@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- 0.3.3 a TEAM LESSON states its scope in general terms, reuses or invents a PRJ-<TOPIC>-NN rule id, and includes the exact SQL to copy, and decision reasoning restates each applied lesson and that SQL — written with the Cursor agent CLI (grok-4.7) because Claude Code was at its usage limit
+
 ## 0.3.2
 
 - 0.3.2 the protocol makes a promoted TEAM LESSON searchable by source column and overriding when it conflicts with stored docs, and trace counts a knowledge-base hit as that lesson's provenance — written with the Cursor agent CLI (grok-4.7) because Claude Code was at its usage limit

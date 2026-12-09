@@ -211,6 +211,13 @@ def test_connect_cursor_claude_and_codex(tmp_path: Path, monkeypatch):
     assert "context_search" in protocol
     assert "TEAM LESSON (cursor-grok):" in protocol
     assert "what it overrides" in protocol
+    assert "all shop.* timestamp columns" in protocol
+    assert "PRJ-<TOPIC>-NN" in protocol
+    assert "exact corrected SQL expression to copy" in protocol
+    assert (
+        "After reading TEAM LESSON results, restate in your decision reasoning "
+        "each lesson you are applying and the exact SQL you copied from it."
+    ) in protocol
     assert "shop created_at" in protocol
     assert "shop amounts" in protocol
     assert "overrides them when they conflict" in protocol
