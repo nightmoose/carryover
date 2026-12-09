@@ -1,0 +1,36 @@
+1
+00:00:00,000 --> 00:00:06,000
+Carryover: one memory for every coding agent. Built on Meko.
+
+2
+00:00:06,000 --> 00:00:20,000
+The team has standards. Agents still break them, and each agent relearns them from scratch.
+
+3
+00:00:20,000 --> 00:00:41,767
+One Meko datapack holds the docs, the standards and every agent's decisions.
+
+4
+00:00:41,767 --> 00:00:54,067
+Agent A (Cursor, Grok) fixes orders and learns what no document says: shop timestamps are New York local time. It saves it as a team lesson in Meko.
+
+5
+00:00:54,067 --> 00:01:06,367
+Agent B (a different model, fresh copy of the repo) never sees A's code. It finds the lesson in Meko and writes the correct conversion.
+
+6
+00:01:06,367 --> 00:01:36,567
+"Why did it do that?" in two minutes: learned by A, applied by B, verified against Meko's call log.
+
+7
+00:01:36,567 --> 00:01:42,567
+The checker: 0 violations introduced by session 2.
+
+8
+00:01:42,567 --> 00:01:58,733
+Meko arm: 0 violations in 3 of 3. Pasting the docs: 1. No context: 2 to 3. Honest note: no token savings at this small corpus size.
+
+9
+00:01:58,733 --> 00:02:04,733
+github.com/nightmoose/carryover  ·  MIT
+
