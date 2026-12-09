@@ -1,0 +1,30 @@
+{
+  "introduced": [],
+  "total": [
+    {
+      "rule_id": "PRJ-TZ-02",
+      "file": "models/staging/stg_shop__customers.sql",
+      "line": 5,
+      "message": "shop created_at must include America/New_York before UTC (created_at at time zone 'America/New_York' at time zone 'UTC' as created_at_utc)"
+    },
+    {
+      "rule_id": "LOB-FIN-01",
+      "file": "models/staging/stg_shop__orders.sql",
+      "line": 6,
+      "message": "amount_cents must be exposed as amount_usd using cast(amount_cents as numeric(18,2)) / 100"
+    },
+    {
+      "rule_id": "LOB-FIN-01",
+      "file": "models/staging/stg_shop__orders.sql",
+      "line": 6,
+      "message": "money column cast to float; use cast(<name>_cents as numeric(18,2)) / 100 as <name>_usd"
+    },
+    {
+      "rule_id": "PRJ-TZ-02",
+      "file": "models/staging/stg_shop__orders.sql",
+      "line": 8,
+      "message": "shop created_at must include America/New_York before UTC (created_at at time zone 'America/New_York' at time zone 'UTC' as created_at_utc)"
+    }
+  ],
+  "changed_since": "/workspace/carryover/demo/warehouse"
+}
