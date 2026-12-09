@@ -3,6 +3,10 @@
 The agent command is a template. `{prompt_file}` and `{workdir}` are replaced
 with shell-quoted paths. The process runs with its working directory set to
 the workspace. No network is required when the command is a local program.
+
+`base` is the pristine fixture (demo/warehouse). Every arm starts from that
+tree, and violations are counted with check(..., changed_since=base). A fix
+that exists only in another agent's workspace is not on disk here.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ def run_bench(
     agent_id: str | None = None,
     demo: str | Path | None = None,
     timeout: float = 900,
+    client: Any | None = None,
 ) -> dict[str, Any]:
     chosen = _arms(arms)
     task_path = Path(task)
@@ -57,6 +62,7 @@ def run_bench(
                 agent=agent,
                 agent_id=agent_id,
                 timeout=timeout,
+                client=client,
             )
         )
     payload = {
@@ -136,13 +142,14 @@ def _run_arm(
     agent: str,
     agent_id: str | None,
     timeout: float,
+    client: Any | None,
 ) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix=f"carryover-bench-{arm}-") as tmp:
         workdir = Path(tmp) / "workspace"
         shutil.copytree(base_path, workdir)
         prompt = _prompt(arm, task_text, demo_root)
         if arm == "meko":
-            connect(agent, workdir, datapack, agent_id=agent_id or "bench-meko")
+            connect(agent, workdir, datapack, agent_id=agent_id or "bench-meko", client=client)
         prompt_path = Path(tmp) / "prompt.md"
         prompt_path.write_text(prompt, encoding="utf-8")
         started = time.perf_counter()

@@ -96,15 +96,37 @@ write_prompt() {
 check_repo() {
   local repo="$1"
   local dest="$2"
+  local base="$3"
+  local introduced total code1 code2
   set +e
-  python3 -m carryover check "$repo" --json > "$dest"
-  local code=$?
+  introduced="$(python3 -m carryover check "$repo" --changed-since "$base" --json)"
+  code1=$?
+  total="$(python3 -m carryover check "$repo" --json)"
+  code2=$?
   set -e
-  if [[ "$code" -gt 1 ]]; then
+  if [[ "$code1" -gt 1 || "$code2" -gt 1 ]]; then
     echo "checker failed on $repo" >&2
-    exit "$code"
+    exit 1
   fi
-  python3 -m carryover check "$repo" || true
+  python3 - "$dest" "$base" "$introduced" "$total" << 'PY'
+import json
+import sys
+
+dest, base, introduced, total = sys.argv[1:5]
+payload = {
+    "introduced": json.loads(introduced),
+    "total": json.loads(total),
+    "changed_since": base,
+}
+with open(dest, "w", encoding="utf-8") as handle:
+    json.dump(payload, handle, indent=2)
+    handle.write("\n")
+print(
+    f"introduced {len(payload['introduced'])} violation(s); "
+    f"total {len(payload['total'])}"
+)
+PY
+  python3 -m carryover check "$repo" --changed-since "$base" || true
 }
 
 banner "Meko"
@@ -132,16 +154,18 @@ if [[ "$SKIP_AGENTS" -eq 0 ]]; then
   run_agent "$AGENT_A_CMD" "$OUT/prompt-session1.md" "$WS_A" | tee "$OUT/session1-agent.json"
 
   banner "Check session 1"
-  check_repo "$WS_A" "$OUT/check-session1.json"
+  check_repo "$WS_A" "$OUT/check-session1.json" "$ROOT/demo/warehouse"
 
   banner "Session 2 ($AGENT_B_ID)"
-  copy_workspace "$WS_A" "$WS_B" 1
+  # Fresh copy of the pristine fixture. B must not see A's edited models.
+  # The only path for A's lesson is the Meko datapack.
+  copy_workspace "$ROOT/demo/warehouse" "$WS_B" 0
   python3 -m carryover connect --agent "$AGENT_B_KIND" --repo "$WS_B" --datapack "$DATAPACK" --agent-id "$AGENT_B_ID"
   write_prompt "$ROOT/demo/tasks/session2.md" "$OUT/prompt-session2.md"
   run_agent "$AGENT_B_CMD" "$OUT/prompt-session2.md" "$WS_B" | tee "$OUT/session2-agent.json"
 
   banner "Check session 2"
-  check_repo "$WS_B" "$OUT/check-session2.json"
+  check_repo "$WS_B" "$OUT/check-session2.json" "$ROOT/demo/warehouse"
 else
   banner "Skipping agents; reusing out/"
 fi
@@ -158,14 +182,10 @@ awk '
 
 if [[ "$RUN_BENCH" -eq 1 ]]; then
   banner "Bench session 2 (none, stuffed, meko)"
-  BASE="$WS_A"
-  if [[ ! -d "$BASE" ]]; then
-    echo "Session A workspace is missing; bench base is demo/warehouse."
-    BASE="$ROOT/demo/warehouse"
-  fi
+  # Every arm starts from the pristine fixture, same as session B.
   python3 -m carryover bench \
     --task "$ROOT/demo/tasks/session2.md" \
-    --base "$BASE" \
+    --base "$ROOT/demo/warehouse" \
     --agent-cmd "$AGENT_B_CMD" \
     --arms none,stuffed,meko \
     --datapack "$DATAPACK" \

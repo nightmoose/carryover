@@ -1,11 +1,15 @@
 import json
 import sys
+import threading
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from carryover.bench import parse_usage, run_bench
 from carryover.cli import main
+from carryover.meko import fetch_call_log
 from carryover.stub import OfflineStub
-from carryover.trace import explain_text, render_trace
+from carryover.trace import explain_text, render_trace, trace_datapack
 
 ROOT = Path(__file__).resolve().parents[1]
 WAREHOUSE = ROOT / "demo" / "warehouse"
@@ -121,9 +125,38 @@ def test_cross_agent_provenance_from_rule_id_and_memory_citation():
             "context_relevance": {"high": 1, "mid": 0, "low": 0},
             "searches": 2,
         },
-        check_before=[{"rule_id": "LOB-FIN-01"}, {"rule_id": "PRJ-TZ-02"}],
-        check_after=[],
+        check_before={"introduced": [{"rule_id": "LOB-FIN-01"}, {"rule_id": "PRJ-TZ-02"}], "total": [{}, {}, {}, {}]},
+        check_after={"introduced": [], "total": [{}]},
         standard_ids=STANDARDS,
+        datapack_id="dp-1",
+        calls=[
+            {
+                "id": 2,
+                "at": "2026-12-03T00:00:01Z",
+                "conversation_id": "session-b",
+                "datapack_id": "dp-1",
+                "tool": "context_search",
+                "ms": 18,
+                "memory_n": 0,
+                "kb_n": 2,
+                "conversation_n": 0,
+                "ok": True,
+                "steps": [
+                    {"step": "memory_search", "ms": 8, "n": 1},
+                    {"step": "knowledge_base_search", "ms": 18, "n": 2},
+                ],
+            },
+            {
+                "id": 9,
+                "at": "2026-12-03T00:00:02Z",
+                "conversation_id": "session-b",
+                "datapack_id": "other-pack",
+                "tool": "context_search",
+                "ms": 4,
+                "memory_n": 3,
+                "steps": [{"step": "memory_search", "ms": 4, "n": 3}],
+            },
+        ],
     )
     blob = report.markdown
     assert "learned by cursor-grok in Revenue and evening orders, applied by claude-code in Refunds staging" in blob
@@ -132,10 +165,14 @@ def test_cross_agent_provenance_from_rule_id_and_memory_citation():
     assert len(report.story) <= 10
     assert "cursor-grok" in report.story[0]
     assert any("learned by cursor-grok" in line for line in report.story)
-    assert "2 problem(s) after the first session" in " ".join(report.story)
-    assert "0 after the second" in " ".join(report.story)
+    assert "Session 1 introduced 2 violation(s), 4 total" in " ".join(report.story)
+    assert "Session 2 introduced 0 violation(s), 1 total" in " ".join(report.story)
+    assert "Session 1 introduced violations: 2." in blob
+    assert "Session 1 total violations: 4." in blob
+    assert "context_search 18ms: memory_search n=1 (8ms), knowledge_base_search n=2 (18ms)" in blob
+    assert "other-pack" not in blob
+    assert "not verified" not in blob
     assert "<link" not in report.html
-    assert "shop created_at timezone" in blob
     prose = explain_text(report, "msg-b")
     assert prose is not None
     assert "claude-code" in prose
@@ -198,11 +235,114 @@ def test_rule_id_in_memory_text_links_sessions():
         check_before=None,
         check_after=None,
         standard_ids=STANDARDS,
+        datapack_id="dp",
+        calls=[
+            {
+                "id": 1,
+                "at": "2026-01-02T00:00:01Z",
+                "conversation_id": "b",
+                "datapack_id": "dp",
+                "tool": "memory_search",
+                "ms": 5,
+                "memory_n": 1,
+                "kb_n": 0,
+                "conversation_n": 0,
+                "ok": True,
+                "steps": [],
+            }
+        ],
     )
-    assert "learned by cursor-grok in Session A, applied by cursor-codex in Session B" in report.markdown
+    assert "not verified: decision does not cite the learning memory id or its rule id" in report.markdown
+    assert "learned by cursor-grok in Session A, applied by cursor-codex in Session B" not in report.markdown
+    assert "memory_search 5ms: memory_n=1, kb_n=0, conversation_n=0" in report.markdown
+
+
+def test_provenance_not_verified_when_search_misses_this_datapack():
+    learning_id = "33333333-3333-3333-3333-333333333333"
+    report = render_trace(
+        datapack_name="demo",
+        conversations=[
+            {
+                "id": "a",
+                "agent_id": "cursor-grok",
+                "title": "Session A",
+                "created_at": "2026-01-01T00:00:00Z",
+                "messages": [
+                    {
+                        "message_id": "m1",
+                        "input": "fix",
+                        "output": "fixed orders",
+                        "reasoning": "zone",
+                        "plan": ["fix"],
+                        "metadata": {"kind": "decision", "rule_ids": ["PRJ-TZ-02"]},
+                    }
+                ],
+            },
+            {
+                "id": "b",
+                "agent_id": "cursor-codex",
+                "title": "Session B",
+                "created_at": "2026-01-02T00:00:00Z",
+                "messages": [
+                    {
+                        "message_id": "m2",
+                        "input": "refunds",
+                        "output": "added refunds",
+                        "reasoning": "copied the orders model",
+                        "plan": ["add"],
+                        "metadata": {"kind": "decision", "cited": ["PRJ-TZ-02"], "retrieved": [learning_id]},
+                    }
+                ],
+            },
+        ],
+        memories=[
+            {
+                "id": learning_id,
+                "agent_id": "cursor-grok",
+                "conversation_id": "a",
+                "data": "PRJ-TZ-02: shop created_at is America/New_York.",
+                "promoted": True,
+            }
+        ],
+        metrics={},
+        check_before=None,
+        check_after=None,
+        standard_ids=STANDARDS,
+        datapack_id="dp",
+        calls=[
+            {
+                "id": 4,
+                "conversation_id": "b",
+                "datapack_id": "dp",
+                "tool": "context_search",
+                "ms": 11,
+                "memory_n": 0,
+                "steps": [
+                    {"step": "memory_search", "ms": 11, "n": 0},
+                    {"step": "knowledge_base_search", "ms": 9, "n": 4},
+                ],
+            },
+            {
+                "id": 5,
+                "conversation_id": "b",
+                "datapack_id": "default",
+                "tool": "context_search",
+                "ms": 7,
+                "memory_n": 6,
+                "steps": [{"step": "memory_search", "ms": 7, "n": 6}],
+            },
+        ],
+    )
+    assert "not verified: no search on this datapack returned memories" in report.markdown
+    assert "applied by cursor-codex" not in report.markdown
 
 
 def test_bench_fake_agent_counts_only_introduced_violations(tmp_path):
+    from carryover.stub import OfflineStub
+
+    stub = OfflineStub()
+    boot = stub.call("conversation_create", agent_id="bench", title="boot", session_id="bench-boot")
+    stub.call("datapack_create", name="carryover-demo", conversation_id=boot["id"])
     out = tmp_path / "bench.json"
     cmd = f"{sys.executable} {ROOT / 'tests' / 'fixtures' / 'fake_agent.py'} {{prompt_file}} {{workdir}}"
     payload = run_bench(
@@ -214,6 +354,7 @@ def test_bench_fake_agent_counts_only_introduced_violations(tmp_path):
         datapack="carryover-demo",
         demo=ROOT / "demo",
         timeout=30,
+        client=stub,
     )
     by_arm = {row["arm"]: row for row in payload["arms"]}
     assert by_arm["none"]["violations"] > by_arm["stuffed"]["violations"] > by_arm["meko"]["violations"]
@@ -249,3 +390,109 @@ def test_stuffed_prompt_does_not_include_ground_truth(tmp_path):
     assert "America/New_York" not in text
     assert "PRJ-TZ-02" not in text
     assert "Ground truth" not in text
+
+
+def test_fetch_call_log_paginates_with_before_and_skips_otherwise():
+    assert fetch_call_log("https://mcp.mekodata.ai/mcp", "test-token") is None
+    assert fetch_call_log("http://127.0.0.1:1/mcp", "test-token") is None
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            parsed = urllib.parse.urlparse(self.path)
+            assert parsed.path == "/api/v1/calls"
+            assert self.headers.get("Authorization") == "Bearer test-token"
+            before = (urllib.parse.parse_qs(parsed.query).get("before") or [None])[0]
+            if before is None:
+                body = {
+                    "data": {
+                        "calls": [
+                            {"id": 3, "tool": "context_search"},
+                            {"id": 2, "tool": "memory_search"},
+                        ],
+                        "more": True,
+                    }
+                }
+            elif before == "2":
+                body = {"data": {"calls": [{"id": 1, "tool": "context_search"}], "more": False}}
+            else:
+                body = {"data": {"calls": [], "more": False}}
+            raw = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *_args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        rows = fetch_call_log(f"http://127.0.0.1:{port}/mcp", "test-token", page_limit=2)
+    finally:
+        server.shutdown()
+    assert [row["id"] for row in rows] == [3, 2, 1]
+
+
+def test_trace_writes_filtered_call_log(monkeypatch, tmp_path):
+    stub = OfflineStub()
+    pack = _pack(stub)
+    convo = stub.call(
+        "conversation_create",
+        agent_id="cursor-grok",
+        title="Fix orders",
+        datapack_id=pack,
+    )
+    stub.call(
+        "conversation_add_message",
+        conversation_id=convo["id"],
+        input="fix",
+        output="fixed",
+        reasoning="why",
+        metadata={"kind": "decision"},
+        datapack_id=pack,
+        agent_id="cursor-grok",
+    )
+
+    class Client:
+        url = "http://127.0.0.1:7777/mcp"
+        token = "super-secret-token"
+
+        def call(self, tool, **args):
+            return stub.call(tool, **args)
+
+    def fake_fetch(url, token, **kwargs):
+        assert token == "super-secret-token"
+        return [
+            {
+                "id": 1,
+                "at": "2026-01-01T00:00:01Z",
+                "conversation_id": convo["id"],
+                "datapack_id": pack,
+                "tool": "context_search",
+                "ms": 3,
+                "memory_n": 0,
+                "steps": [{"step": "memory_search", "n": 0, "ms": 3}],
+            },
+            {
+                "id": 2,
+                "at": "2026-01-01T00:00:02Z",
+                "conversation_id": convo["id"],
+                "datapack_id": "other",
+                "tool": "context_search",
+                "ms": 1,
+                "memory_n": 9,
+                "steps": [],
+            },
+        ]
+
+    monkeypatch.setattr("carryover.trace.fetch_call_log", fake_fetch)
+    out = tmp_path / "trace.md"
+    trace_datapack(Client(), "carryover-demo", out=out)
+    saved = json.loads((tmp_path / "calls.json").read_text(encoding="utf-8"))
+    assert [row["id"] for row in saved] == [1]
+    assert "super-secret-token" not in (tmp_path / "calls.json").read_text(encoding="utf-8")
+    assert "context_search 3ms" in out.read_text(encoding="utf-8")

@@ -32,6 +32,7 @@ class OfflineStub:
         self.documents: dict[tuple[str, str], dict[str, Any]] = {}
         self.artifacts: dict[str, dict[str, Any]] = {}
         self.force_indexing_once = False
+        self.hide_from_list = False
         self._seq = 0
 
     def call(self, tool: str, **args: Any) -> Any:
@@ -104,6 +105,8 @@ class OfflineStub:
     ) -> list[dict[str, Any]]:
         self._need_conversation(conversation_id)
         rows = []
+        if self.hide_from_list:
+            return []
         for pack in self.datapacks.values():
             if query and query not in pack["name"]:
                 continue
@@ -117,6 +120,29 @@ class OfflineStub:
         if limit:
             rows = rows[:limit]
         return rows
+
+    def _tool_datapack_search(
+        self,
+        conversation_id: str | None = None,
+        query: str = "",
+        limit: int = 0,
+        **_: Any,
+    ) -> dict[str, Any]:
+        self._need_conversation(conversation_id)
+        rows = []
+        for pack in self.datapacks.values():
+            if query and query not in pack["name"] and query != pack["datapack_id"]:
+                continue
+            rows.append(
+                {
+                    "datapack_id": pack["datapack_id"],
+                    "datapack_name": pack["name"],
+                    "description": pack["description"],
+                }
+            )
+        if limit:
+            rows = rows[:limit]
+        return {"datapacks": rows, "has_more": False, "next_cursor": ""}
 
     def _tool_datapack_create(
         self,

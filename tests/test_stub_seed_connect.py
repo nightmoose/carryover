@@ -159,17 +159,30 @@ def test_init_real_demo_corpus_against_stub():
     assert second.added == 0
 
 
+def _stub_datapack(name: str = "carryover-demo") -> tuple[OfflineStub, str]:
+    stub = OfflineStub()
+    boot = stub.call(
+        "conversation_create",
+        agent_id="carryover-seed",
+        title="boot",
+        session_id=f"boot-{name}",
+    )
+    created = stub.call("datapack_create", name=name, conversation_id=boot["id"])
+    return stub, created["datapack_id"]
+
+
 def test_connect_cursor_claude_and_codex(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("MEKO_TOKEN", "mko_tkn_SUPERSECRET")
     monkeypatch.setenv("MEKO_URL", "http://127.0.0.1:7777/mcp")
+    stub, datapack_id = _stub_datapack()
     cursor = tmp_path / "cursor"
     claude = tmp_path / "claude"
     codex = tmp_path / "codex"
     for path in (cursor, claude, codex):
         path.mkdir()
-    cursor_out = connect("cursor", cursor, "carryover-demo", agent_id="cursor-grok")
-    claude_out = connect("claude", claude, "carryover-demo", agent_id="claude-code")
-    codex_out = connect("codex", codex, "carryover-demo")
+    cursor_out = connect("cursor", cursor, "carryover-demo", agent_id="cursor-grok", client=stub)
+    claude_out = connect("claude", claude, "carryover-demo", agent_id="claude-code", client=stub)
+    codex_out = connect("codex", codex, "carryover-demo", client=stub)
     cursor_cfg = json.loads((cursor / ".cursor" / "mcp.json").read_text(encoding="utf-8"))
     assert cursor_cfg == {
         "mcpServers": {
@@ -187,11 +200,20 @@ def test_connect_cursor_claude_and_codex(tmp_path: Path, monkeypatch):
     assert claude_cfg["mcpServers"]["meko"]["headers"]["Authorization"] == "Bearer ${MEKO_TOKEN}"
     protocol = (cursor / "AGENTS.md").read_text(encoding="utf-8")
     assert "carryover-demo" in protocol
+    assert datapack_id in protocol
+    assert f"datapack_id={datapack_id}" in protocol
     assert "cursor-grok" in protocol
+    assert 'server named "meko"' in protocol
+    assert "Never write scripts" in protocol
+    assert "carryover CLI" in protocol
+    assert "curl" in protocol
     assert "context_search" in protocol
     assert "memory_promote" in protocol
     assert "artifact_put" in protocol
+    assert '"retrieved"' in protocol
+    assert '"cited"' in protocol
     assert "{datapack}" not in protocol
+    assert "{datapack_id}" not in protocol
     assert (claude / "CLAUDE.md").is_file()
     assert not (claude / "AGENTS.md").exists()
     assert (codex / "AGENTS.md").is_file()
@@ -200,7 +222,7 @@ def test_connect_cursor_claude_and_codex(tmp_path: Path, monkeypatch):
     assert "${MEKO_TOKEN}" in codex_out
     for text in (cursor_out, claude_out, codex_out, protocol, json.dumps(cursor_cfg), json.dumps(claude_cfg)):
         assert "SUPERSECRET" not in text
-    again = connect("cursor", cursor, "carryover-demo", agent_id="cursor-grok")
+    again = connect("cursor", cursor, "carryover-demo", agent_id="cursor-grok", client=stub)
     assert "wrote" in again
     assert json.loads((cursor / ".cursor" / "mcp.json").read_text(encoding="utf-8")) == cursor_cfg
 
@@ -212,10 +234,19 @@ def test_connect_merges_existing_mcp_servers(tmp_path: Path):
         json.dumps({"mcpServers": {"other": {"url": "http://example"}}}),
         encoding="utf-8",
     )
-    connect("cursor", repo, "carryover-demo")
+    stub, _datapack_id = _stub_datapack()
+    connect("cursor", repo, "carryover-demo", client=stub)
     data = json.loads((repo / ".cursor" / "mcp.json").read_text(encoding="utf-8"))
     assert data["mcpServers"]["other"]["url"] == "http://example"
     assert "meko" in data["mcpServers"]
+
+
+def test_connect_unknown_datapack_raises(tmp_path: Path):
+    stub = OfflineStub()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    with pytest.raises(Exception, match="not found"):
+        connect("cursor", repo, "missing-pack", client=stub)
 
 
 def test_runtime_modules_do_not_import_stub():

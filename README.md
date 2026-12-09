@@ -91,13 +91,13 @@ bash demo/run_demo.sh --skip-agents    # reuse out/ and only render the trace
 bash demo/run_demo.sh --bench          # also compare none, stuffed, and meko on session 2
 ```
 
-`CURSOR_AGENT` is the cursor agent binary (default `cursor-agent`). Agent A runs that binary with `--approve-mcps` because the session uses Meko. Agent B defaults to Claude Code. Set `AGENT_B_KIND=cursor`, `AGENT_B_ID`, and `AGENT_B_CMD` to use a second Cursor model instead. Both agents run with their working directory set to the workspace. Session A starts from `demo/warehouse`. Session B starts as a copy of A's finished workspace with `.cursor/`, `AGENTS.md`, `CLAUDE.md`, and `.mcp.json` removed, then `connect` writes B's own config. Workspaces live in `out/ws/`.
+`CURSOR_AGENT` is the cursor agent binary (default `cursor-agent`). Agent A runs that binary with `--approve-mcps` because the session uses Meko. Agent B defaults to Claude Code. Set `AGENT_B_KIND=cursor`, `AGENT_B_ID`, and `AGENT_B_CMD` to use a second Cursor model instead. Both agents run with their working directory set to the workspace. Session A and session B each start from a fresh copy of the pristine `demo/warehouse` fixture, as if two teammates had checked out the same commit and started in parallel. B does not receive A's edited files. The only way A's lesson can reach B is through the Meko datapack. `connect` resolves the datapack name to its UUID and writes that UUID, plus the agent id, into `AGENTS.md` or `CLAUDE.md`. Workspaces live in `out/ws/`.
 
 `python -m carryover check demo/warehouse` exits 1 while the orders money bug and the shop timezone debt are present.
 
 ## Metrics
 
-`python -m carryover bench` copies a base workspace (session 1's result) once per arm and runs an agent command. Placeholders are `{prompt_file}` and `{workdir}`.
+`python -m carryover bench` copies the pristine fixture (`demo/warehouse`) once per arm and runs an agent command. Placeholders are `{prompt_file}` and `{workdir}`. None, stuffed, and meko all start from that same tree, so a fix that exists only in session A's workspace is not on disk.
 
 | arm | what the agent receives |
 | --- | --- |
@@ -105,7 +105,7 @@ bash demo/run_demo.sh --bench          # also compare none, stuffed, and meko on
 | stuffed | the task plus every file in `demo/knowledge/` and `demo/standards.json` |
 | meko | the task plus "Follow AGENTS.md", after `connect` writes the protocol |
 
-Violations are the ones the agent introduced: `check --changed-since <base>` keeps violations only in files that are new or differ from the base. The customers UTC cast does not count unless the agent edits that file. Token counts are read from the agent's JSON when it prints cursor-agent `usage.inputTokens` / `outputTokens` / `cacheReadTokens` or Claude `usage.input_tokens` / `output_tokens` / `cache_read_input_tokens`. The estimated prompt size is the prompt length divided by 4. Results are written to `out/bench.json` and `out/bench.md`.
+Violations are the ones the agent introduced: `check --changed-since` the pristine fixture keeps violations only in files that are new or differ from `demo/warehouse`. The customers UTC cast does not count unless the agent edits that file. Token counts are read from the agent's JSON when it prints cursor-agent `usage.inputTokens` / `outputTokens` / `cacheReadTokens` or Claude `usage.input_tokens` / `output_tokens` / `cache_read_input_tokens`. The estimated prompt size is the prompt length divided by 4. Results are written to `out/bench.json` and `out/bench.md`.
 
 | arm | violations | input tokens | output tokens | est. prompt tokens | seconds |
 | --- | --- | --- | --- | --- | --- |
@@ -118,7 +118,7 @@ Fill the table from `out/bench.md` after a run. The command:
 ```bash
 python -m carryover bench \
   --task demo/tasks/session2.md \
-  --base out/ws/session-a \
+  --base demo/warehouse \
   --agent-cmd '"$CURSOR_AGENT" -p "$(cat {prompt_file})" --model grok-4.7-low-fast --output-format json --trust --approve-mcps --force' \
   --arms none,stuffed,meko \
   --out out/bench.json
@@ -129,12 +129,12 @@ python -m carryover bench \
 Read `out/trace.md` from the top. It is meant to take about two minutes.
 
 1. **Decision story.** At most ten short lines. Who learned what, who applied it, and what the checker found after each session. If the datapack has only the seeded standards, this section says "No sessions yet."
-2. **Decisions.** One block per session, oldest first. Each decision is a card: what the agent did, why, the evidence (memory text, and who wrote it), the plan, the files, and the rule ids. A line in this shape is the cross-agent link: `learned by cursor-grok in Revenue and evening orders, applied by claude-code in Refunds staging`.
-3. **Audit report.** Counts of sessions, decisions, logged retrievals, memories added and promoted, rule ids, checker totals from `out/check-session1.json` and `out/check-session2.json` when those files exist, and the datapack's context size, efficiency, and relevance.
+2. **Decisions.** One block per session, oldest first. **Searches and retrievals** come from the local Meko call log (`GET /api/v1/calls`), filtered to that session's conversation and this datapack: the tool, what each step returned (`n`), and the milliseconds. Each decision is a card: what the agent did, why, the evidence, the plan, the files, and the rule ids. A cross-agent line is printed only when that session searched this datapack and got memories back, and the decision's `retrieved` or `cited` metadata or its reasoning names the learning's memory id or rule id: `learned by cursor-grok in Revenue and evening orders, applied by claude-code in Refunds staging`. Otherwise the line is `not verified:` plus the reason. Copying another agent's file, or searching a different datapack, does not count.
+3. **Audit report.** Counts of sessions, decisions, call-log searches, memories added and promoted, and rule ids. Per session it reports **introduced** violations (files that session changed versus its starting workspace, `check --changed-since`) and the **total** in the workspace, from `out/check-session1.json` and `out/check-session2.json` when those files exist. It also includes the datapack's context size, efficiency, and relevance.
 
-The same report is saved in the datapack as an artifact named `trace.md`. The command prints that artifact's content hash. `out/trace.html` is the same story in one self-contained page.
+The same report is saved in the datapack as an artifact named `trace.md`. The command prints that artifact's content hash. `out/trace.html` is the same story in one self-contained page. The filtered call log is written to `out/calls.json`. On Meko Cloud, or if the call-log request fails, trace skips that log and continues.
 
-Provenance is resolved three ways. A later decision's reasoning or metadata names a memory id. A later decision's retrieved context contains a memory written by another agent. Or both sides carry rule id `PRJ-TZ-02`: on the decision message, and on the learning memory when Meko still returns metadata, in the memory text, or on the decision messages of the session that wrote the memory. Promoted memories from this Meko build omit metadata in `memory_get_all`, so the trace uses those other copies of the rule id.
+Promoted memories from this Meko build omit metadata in `memory_get_all`. Rule ids are also read from the memory text and from the decision messages of the session that wrote the memory.
 
 ```bash
 python -m carryover trace --datapack carryover-demo --out out/trace.md

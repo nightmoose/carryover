@@ -30,9 +30,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from carryover.meko import MekoError
+from carryover.meko import MekoError, fetch_call_log
 from carryover.seed import _find_datapack
 from carryover.standards import load_standards
+
+_SEARCH_TOOLS = {"context_search", "memory_search", "knowledgebase_search"}
+_MEMORY_STEPS = {"memory_search", "context_search"}
 
 _UUID = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
@@ -67,6 +70,13 @@ class SessionView:
     created_at: str
     searches: list[str]
     cards: list[DecisionCard]
+    check_line: str = ""
+
+
+@dataclass
+class CheckView:
+    introduced: list[Any] | None
+    total: list[Any] | None
 
 
 @dataclass
@@ -87,9 +97,12 @@ def render_trace(
     conversations: list[dict[str, Any]],
     memories: list[dict[str, Any]],
     metrics: dict[str, Any] | None,
-    check_before: list[Any] | None,
-    check_after: list[Any] | None,
+    check_before: Any = None,
+    check_after: Any = None,
     standard_ids: set[str],
+    calls: list[dict[str, Any]] | None = None,
+    datapack_id: str = "",
+    call_log_available: bool = True,
 ) -> Report:
     conversations = [row for row in conversations if isinstance(row, dict)]
     memories = [row for row in memories if isinstance(row, dict)]
@@ -100,6 +113,8 @@ def render_trace(
     memory_index = {str(row.get("id")): row for row in memories if row.get("id")}
     sessions = [_session_view(row) for row in _session_rows(conversations)]
     session_ids = {session.conversation_id for session in sessions}
+    before = _normalize_check(check_before)
+    after = _normalize_check(check_after)
     cards: list[DecisionCard] = []
     prior: set[str] = set()
     for session in sessions:
@@ -116,14 +131,32 @@ def render_trace(
                 standard_ids,
                 prior,
                 session_ids,
+                calls or [],
+                datapack_id,
+                call_log_available=call_log_available,
             )
             session.cards.append(card)
             cards.append(card)
-            session.searches.extend(card.searches)
-        session.searches = _unique(session.searches)
+        if call_log_available:
+            session.searches = _call_search_lines(calls or [], session.conversation_id, datapack_id)
+        else:
+            session.searches = ["Call log unavailable."]
         prior.add(session.conversation_id)
-    story = _story(sessions, memories, by_convo, novel_by_convo, standard_ids, check_before, check_after)
-    audit = _audit(sessions, cards, memories, metrics, check_before, check_after)
+    _assign_checks(sessions, before, after)
+    story = _story(sessions, memories, by_convo, novel_by_convo, standard_ids, before, after)
+    audit = _audit(
+        sessions,
+        cards,
+        memories,
+        metrics,
+        before,
+        after,
+        call_count=sum(
+            len(_matching_calls(calls or [], session.conversation_id, datapack_id))
+            for session in sessions
+        ),
+        call_log_available=call_log_available,
+    )
     report = Report(
         datapack_name=datapack_name,
         story=story,
@@ -209,6 +242,16 @@ def _collect_and_render(
     standard_ids = _standard_ids(demo)
     directory = Path(results_dir) if results_dir is not None else (Path(out).parent if out else Path("out"))
     before, after = _load_checks(directory)
+    call_rows, call_log_available = _load_call_log(client)
+    session_ids = {str(row.get("id") or "") for row in _session_rows(conversations)}
+    filtered_calls = _filter_calls(call_rows or [], session_ids, datapack_id)
+    if out is not None or results_dir is not None or store_artifact:
+        directory.mkdir(parents=True, exist_ok=True)
+        blob = json.dumps(filtered_calls, indent=2) + "\n"
+        token = getattr(client, "token", None)
+        from carryover.meko import _redact
+
+        (directory / "calls.json").write_text(_redact(blob, token), encoding="utf-8")
     report = render_trace(
         datapack_name=datapack_name,
         conversations=conversations,
@@ -217,6 +260,9 @@ def _collect_and_render(
         check_before=before,
         check_after=after,
         standard_ids=standard_ids,
+        calls=filtered_calls,
+        datapack_id=datapack_id,
+        call_log_available=call_log_available,
     )
     content_hash = ""
     if store_artifact:
@@ -417,18 +463,79 @@ def _load_checks(directory: Path) -> tuple[list[Any] | None, list[Any] | None]:
     return _read_check(directory / "check-session1.json"), _read_check(directory / "check-session2.json")
 
 
-def _read_check(path: Path) -> list[Any] | None:
+def _read_check(path: Path) -> Any:
     if not path.is_file():
         return None
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         return None
+    if isinstance(payload, dict) and ("introduced" in payload or "total" in payload):
+        return payload
     if isinstance(payload, list):
         return payload
     if isinstance(payload, dict) and isinstance(payload.get("violations"), list):
         return payload["violations"]
     return None
+
+
+def _normalize_check(value: Any) -> CheckView | None:
+    if value is None:
+        return None
+    if isinstance(value, CheckView):
+        return value
+    if isinstance(value, dict) and ("introduced" in value or "total" in value or "violations" in value):
+        introduced = value.get("introduced")
+        total = value.get("total")
+        if not isinstance(total, list) and isinstance(value.get("violations"), list):
+            total = value["violations"]
+        return CheckView(
+            introduced=introduced if isinstance(introduced, list) else None,
+            total=total if isinstance(total, list) else None,
+        )
+    if isinstance(value, list):
+        # Older check files are the workspace total, not the introduced subset.
+        return CheckView(introduced=None, total=value)
+    return None
+
+
+def _assign_checks(sessions: list[SessionView], before: CheckView | None, after: CheckView | None) -> None:
+    """Attach workspace checks to sessions that logged a decision, in time order."""
+    targets = [session for session in sessions if session.cards] or list(sessions)
+    for session, snap in zip(targets, (before, after)):
+        session.check_line = _session_check_line(snap)
+    for session in sessions:
+        if not session.check_line:
+            session.check_line = _session_check_line(None)
+
+
+def _load_call_log(client: Any) -> tuple[list[dict[str, Any]] | None, bool]:
+    url = getattr(client, "url", None)
+    token = getattr(client, "token", None)
+    if not url or not token:
+        return None, False
+    rows = fetch_call_log(str(url), str(token))
+    if rows is None:
+        return None, False
+    return rows, True
+
+
+def _filter_calls(
+    calls: list[dict[str, Any]],
+    conversation_ids: set[str],
+    datapack_id: str,
+) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for conversation_id in conversation_ids:
+        for row in _matching_calls(calls, conversation_id, datapack_id):
+            marker = str(row.get("id"))
+            if marker in seen:
+                continue
+            seen.add(marker)
+            rows.append(row)
+    rows.sort(key=lambda row: (str(row.get("at") or ""), _as_int(row.get("id"))))
+    return rows
 
 
 def _session_rows(conversations: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -477,12 +584,16 @@ def _card(
     standard_ids: set[str],
     prior_conversations: set[str],
     session_ids: set[str],
+    calls: list[dict[str, Any]],
+    datapack_id: str,
+    call_log_available: bool = True,
 ) -> DecisionCard:
     meta = _meta(message.get("metadata"))
     rules = _unique(_meta_rules(meta) + _rule_ids_in_text(_blob(message)))
     evidence: list[str] = []
     provenance: list[str] = []
     linked: set[str] = set()
+    retrieved = _session_retrieved_memories(calls, session.conversation_id, datapack_id)
     for memory_id in _cited_ids(message, set(memories)):
         memory = memories.get(memory_id)
         if memory is None:
@@ -490,9 +601,19 @@ def _card(
             continue
         linked.add(memory_id)
         evidence.append(_evidence_line(memory, conversations))
-        line = _provenance_line(memory, session, conversations)
-        if line and _worth_provenance(memory, standard_ids):
-            provenance.append(line)
+        if _worth_provenance(memory, standard_ids):
+            line = _honest_provenance(
+                memory,
+                session,
+                conversations,
+                message,
+                novel_by_convo,
+                standard_ids,
+                retrieved,
+                call_log_available=call_log_available,
+            )
+            if line:
+                provenance.append(line)
     for memory_id, memory in memories.items():
         if memory_id in linked:
             continue
@@ -504,7 +625,16 @@ def _card(
         if origin in session_ids and origin not in prior_conversations:
             continue
         evidence.append(_evidence_line(memory, conversations))
-        line = _provenance_line(memory, session, conversations)
+        line = _honest_provenance(
+            memory,
+            session,
+            conversations,
+            message,
+            novel_by_convo,
+            standard_ids,
+            retrieved,
+            call_log_available=call_log_available,
+        )
         if line:
             provenance.append(line)
         linked.add(memory_id)
@@ -648,6 +778,141 @@ def _evidence_line(memory: dict[str, Any], conversations: dict[str, dict[str, An
     return f"{memory.get('id')}: {text} (written by {agent} in \"{title}\")"
 
 
+def _session_check_line(view: CheckView | None) -> str:
+    if view is None:
+        return "Introduced violations: not recorded. Workspace total: not recorded."
+    introduced = "not recorded" if view.introduced is None else str(len(view.introduced))
+    total = "not recorded" if view.total is None else str(len(view.total))
+    return f"Introduced violations: {introduced}. Workspace total: {total}."
+
+
+def _honest_provenance(
+    memory: dict[str, Any],
+    session: SessionView,
+    conversations: dict[str, dict[str, Any]],
+    message: dict[str, Any],
+    novel_by_convo: dict[str, set[str]],
+    standard_ids: set[str],
+    retrieved_memories: bool,
+    call_log_available: bool = True,
+) -> str | None:
+    claim = _provenance_line(memory, session, conversations)
+    if not claim:
+        return None
+    if not call_log_available:
+        return "not verified: call log unavailable"
+    if not retrieved_memories:
+        return "not verified: no search on this datapack returned memories"
+    if not _decision_cites(message, memory, novel_by_convo, standard_ids):
+        return "not verified: decision does not cite the learning memory id or its rule id"
+    return claim
+
+
+def _decision_cites(
+    message: dict[str, Any],
+    memory: dict[str, Any],
+    novel_by_convo: dict[str, set[str]],
+    standard_ids: set[str],
+) -> bool:
+    """True when retrieved, cited, or the reasoning names this lesson or its rule."""
+    meta = _meta(message.get("metadata"))
+    haystack = " ".join(
+        [
+            _flatten(meta.get("retrieved")),
+            _flatten(meta.get("cited")),
+            _clean(message.get("reasoning")),
+        ]
+    )
+    memory_id = str(memory.get("id") or "")
+    if memory_id and memory_id.lower() in haystack.lower():
+        return True
+    rules = _effective_rules(memory, novel_by_convo, standard_ids)
+    novel = {rule for rule in rules if rule not in standard_ids}
+    tokens = novel or set()
+    if _meta(memory.get("metadata")).get("kind") == "learning":
+        tokens |= set(_meta_rules(_meta(memory.get("metadata"))))
+    return any(rule and rule in haystack for rule in tokens)
+
+
+def _session_retrieved_memories(
+    calls: list[dict[str, Any]],
+    conversation_id: str,
+    datapack_id: str,
+) -> bool:
+    for row in _matching_calls(calls, conversation_id, datapack_id):
+        tool = str(row.get("tool") or "")
+        if tool not in {"context_search", "memory_search"}:
+            continue
+        if _as_int(row.get("memory_n")) > 0:
+            return True
+        for step in row.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            if str(step.get("step") or "") in _MEMORY_STEPS and _as_int(step.get("n")) > 0:
+                return True
+    return False
+
+
+def _matching_calls(
+    calls: list[dict[str, Any]],
+    conversation_id: str,
+    datapack_id: str,
+) -> list[dict[str, Any]]:
+    matched = []
+    for row in calls:
+        if str(row.get("conversation_id") or "") != str(conversation_id):
+            continue
+        if str(row.get("datapack_id") or "") != str(datapack_id or ""):
+            continue
+        matched.append(row)
+    return matched
+
+
+def _call_search_lines(calls: list[dict[str, Any]], conversation_id: str, datapack_id: str) -> list[str]:
+    rows = [
+        row
+        for row in _matching_calls(calls, conversation_id, datapack_id)
+        if str(row.get("tool") or "") in _SEARCH_TOOLS
+    ]
+    rows.sort(key=lambda row: (str(row.get("at") or ""), _as_int(row.get("id"))))
+    return [_format_call(row) for row in rows]
+
+
+def _format_call(row: dict[str, Any]) -> str:
+    tool = str(row.get("tool") or "call")
+    elapsed = _as_int(row.get("ms"))
+    steps = [step for step in (row.get("steps") or []) if isinstance(step, dict)]
+    if steps:
+        parts = [
+            f"{step.get('step')} n={_as_int(step.get('n'))} ({_as_int(step.get('ms'))}ms)"
+            for step in steps
+        ]
+        return f"{tool} {elapsed}ms: " + ", ".join(parts)
+    return (
+        f"{tool} {elapsed}ms: memory_n={_as_int(row.get('memory_n'))}, "
+        f"kb_n={_as_int(row.get('kb_n'))}, conversation_n={_as_int(row.get('conversation_n'))}"
+    )
+
+
+def _as_int(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _flatten(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        return " ".join(_flatten(item) for item in value.values())
+    if isinstance(value, list):
+        return " ".join(_flatten(item) for item in value)
+    return str(value)
+
+
 def _provenance_line(
     memory: dict[str, Any],
     session: SessionView,
@@ -679,12 +944,12 @@ def _story(
     conversations: dict[str, dict[str, Any]],
     novel_by_convo: dict[str, set[str]],
     standard_ids: set[str],
-    check_before: list[Any] | None,
-    check_after: list[Any] | None,
+    check_before: CheckView | None,
+    check_after: CheckView | None,
 ) -> list[str]:
     if not sessions:
         return ["No sessions yet."]
-    lines: list[str] = []
+    learn_lines: list[str] = []
     seen_learn: set[str] = set()
     for memory in memories:
         rules = _effective_rules(memory, novel_by_convo, standard_ids)
@@ -700,34 +965,46 @@ def _story(
         line = f"{agent} learned in \"{title}\" ({label}): {excerpt}"
         if line not in seen_learn:
             seen_learn.add(line)
-            lines.append(line)
+            learn_lines.append(line)
+    apply_lines: list[str] = []
     seen_apply: set[str] = set()
     for session in sessions:
         for card in session.cards:
             for line in card.provenance:
-                if line in seen_apply:
+                text = line if line.endswith(".") else line + "."
+                if text in seen_apply:
                     continue
-                seen_apply.add(line)
-                lines.append(line + ".")
+                seen_apply.add(text)
+                apply_lines.append(text)
     checker = _checker_sentence(check_before, check_after)
     body_limit = _STORY_LIMIT - (1 if checker else 0)
-    trimmed = lines[:body_limit]
+    trimmed = (apply_lines + learn_lines)[:body_limit]
     if checker:
         trimmed.append(checker)
     return trimmed[:_STORY_LIMIT]
 
 
-def _checker_sentence(before: list[Any] | None, after: list[Any] | None) -> str | None:
-    if before is None and after is None:
-        return None
-    if before is not None and after is not None:
-        return (
-            f"The warehouse checker found {len(before)} problem(s) after the first session "
-            f"and {len(after)} after the second."
-        )
+def _checker_sentence(before: CheckView | None, after: CheckView | None) -> str | None:
+    parts = []
     if before is not None:
-        return f"The warehouse checker found {len(before)} problem(s) after the first session."
-    return f"The warehouse checker found {len(after or [])} problem(s) after the second session."
+        parts.append("Session 1 " + _check_phrase(before))
+    if after is not None:
+        parts.append("Session 2 " + _check_phrase(after))
+    if not parts:
+        return None
+    return ". ".join(parts) + "."
+
+
+def _check_phrase(view: CheckView) -> str:
+    if view.introduced is None:
+        introduced = "introduced violations not recorded"
+    else:
+        introduced = f"introduced {len(view.introduced)} violation(s)"
+    if view.total is None:
+        total = "total not recorded"
+    else:
+        total = f"{len(view.total)} total"
+    return f"{introduced}, {total}"
 
 
 def _audit(
@@ -735,8 +1012,11 @@ def _audit(
     cards: list[DecisionCard],
     memories: list[dict[str, Any]],
     metrics: dict[str, Any] | None,
-    check_before: list[Any] | None,
-    check_after: list[Any] | None,
+    check_before: CheckView | None,
+    check_after: CheckView | None,
+    *,
+    call_count: int = 0,
+    call_log_available: bool = True,
 ) -> list[str]:
     metrics = metrics or {}
     promoted = sum(1 for row in memories if row.get("promoted") or row.get("promoted_to_kb_at"))
@@ -746,21 +1026,33 @@ def _audit(
     lines = [
         f"Sessions: {len(sessions)}.",
         f"Decisions: {len(cards)}.",
-        f"Retrievals logged on decisions: {retrievals}.",
+        f"Searches in the call log: {retrievals}.",
         f"Memories added (not promoted): {private}.",
         f"Memories promoted: {promoted}.",
         "Rules covered: " + (", ".join(rules) if rules else "none") + ".",
     ]
-    if check_before is None:
-        lines.append("Violations before (out/check-session1.json): not recorded.")
+    if call_log_available:
+        lines.append(f"Call log rows for these sessions on this datapack: {call_count}.")
     else:
-        lines.append(f"Violations before (out/check-session1.json): {len(check_before)}.")
-    if check_after is None:
-        lines.append("Violations after (out/check-session2.json): not recorded.")
-    else:
-        lines.append(f"Violations after (out/check-session2.json): {len(check_after)}.")
+        lines.append("Call log: unavailable.")
+    lines.extend(_check_audit_lines("Session 1", check_before))
+    lines.extend(_check_audit_lines("Session 2", check_after))
     lines.extend(_metric_lines(metrics))
     return lines
+
+
+def _check_audit_lines(label: str, view: CheckView | None) -> list[str]:
+    if view is None:
+        return [
+            f"{label} introduced violations: not recorded.",
+            f"{label} total violations: not recorded.",
+        ]
+    introduced = "not recorded" if view.introduced is None else str(len(view.introduced))
+    total = "not recorded" if view.total is None else str(len(view.total))
+    return [
+        f"{label} introduced violations: {introduced}.",
+        f"{label} total violations: {total}.",
+    ]
 
 
 def _metric_lines(metrics: dict[str, Any]) -> list[str]:
@@ -806,6 +1098,9 @@ def _markdown(report: Report) -> str:
         lines.append("")
         if session.created_at:
             lines.append(f"When: {session.created_at}")
+            lines.append("")
+        if session.check_line:
+            lines.append(session.check_line)
             lines.append("")
         lines.append("Searches and retrievals:")
         if session.searches:
@@ -871,10 +1166,12 @@ def _html(report: Report) -> str:
         search_html = "".join(f"<li>{html.escape(item)}</li>" for item in searches)
         cards = "".join(_card_html(card) for card in session.cards) or "<p>No decisions logged in this session.</p>"
         when = f"<p class=\"when\">When: {html.escape(session.created_at)}</p>" if session.created_at else ""
+        check = f"<p>{html.escape(session.check_line)}</p>" if session.check_line else ""
         sessions.append(
             "<section>"
             f"<h2>{html.escape(session.agent_id)} — {html.escape(session.title)}</h2>"
             f"{when}"
+            f"{check}"
             "<h3>Searches and retrievals</h3>"
             f"<ul>{search_html}</ul>"
             f"{cards}"

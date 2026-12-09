@@ -26,6 +26,89 @@ def _is_local(url: str) -> bool:
     return host in _LOCAL_HOSTS
 
 
+def _rest_base(url: str) -> str | None:
+    """Local Meko REST origin. Cloud has no call log. `MEKO_URL` without `/mcp`."""
+    if not _is_local(url):
+        return None
+    parsed = urllib.parse.urlparse(url)
+    if not parsed.scheme or not parsed.netloc:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def _parse_calls_payload(payload: Any) -> tuple[list[dict[str, Any]], bool]:
+    if isinstance(payload, dict) and isinstance(payload.get("data"), dict):
+        payload = payload["data"]
+    if isinstance(payload, dict):
+        rows = payload.get("calls")
+        more = bool(payload.get("more"))
+    elif isinstance(payload, list):
+        rows = payload
+        more = False
+    else:
+        return [], False
+    if not isinstance(rows, list):
+        return [], False
+    return [row for row in rows if isinstance(row, dict)], more
+
+
+def _public_call(call: dict[str, Any]) -> dict[str, Any]:
+    hidden = ("token", "authorization", "secret", "password")
+    return {key: value for key, value in call.items() if not any(word in key.lower() for word in hidden)}
+
+
+def fetch_call_log(url: str, token: str, *, page_limit: int = 100, max_pages: int = 50) -> list[dict[str, Any]] | None:
+    """GET /api/v1/calls on local Meko. None on Cloud or any error. Never raises.
+
+    Pages are newest-first. The next page is `before=<oldest id in this page>`
+    while the payload's `more` flag is true (local Meko 1.20261207.0).
+    """
+    base = _rest_base(url)
+    if base is None or not token:
+        return None
+    found: list[dict[str, Any]] = []
+    seen: set[Any] = set()
+    before: Any = None
+    try:
+        for _page in range(max_pages):
+            query: dict[str, Any] = {"limit": page_limit}
+            if before is not None:
+                query["before"] = before
+            target = base + "/api/v1/calls?" + urllib.parse.urlencode(query)
+            request = urllib.request.Request(
+                target,
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/json",
+                    "User-Agent": USER_AGENT,
+                },
+                method="GET",
+            )
+            with urllib.request.urlopen(request, timeout=30) as response:
+                raw = response.read().decode("utf-8", "replace")
+            batch, more = _parse_calls_payload(json.loads(raw))
+            if not batch:
+                break
+            fresh: list[dict[str, Any]] = []
+            for call in batch:
+                marker = call.get("id")
+                if marker in seen:
+                    continue
+                seen.add(marker)
+                fresh.append(_public_call(call))
+            if not fresh:
+                break
+            found.extend(fresh)
+            if not more:
+                break
+            before = batch[-1].get("id")
+            if before is None:
+                break
+    except (OSError, urllib.error.URLError, json.JSONDecodeError, ValueError, TimeoutError):
+        return None
+    return found
+
+
 def _redact(text: str, token: str | None = None) -> str:
     secret = token if token is not None else (os.environ.get("MEKO_TOKEN") or "")
     if secret and secret in text:
@@ -295,6 +378,10 @@ class MekoClient:
             conversation_id=conversation_id,
             **kwargs,
         )
+
+    def call_log(self) -> list[dict[str, Any]] | None:
+        """Local REST call log, or None when the log is not available."""
+        return fetch_call_log(self.url, self.token)
 
     def _ensure_initialized(self) -> None:
         if self._initialized:
