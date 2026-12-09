@@ -107,13 +107,23 @@ bash demo/run_demo.sh --bench          # also compare none, stuffed, and meko on
 
 Violations are the ones the agent introduced: `check --changed-since` the pristine fixture keeps violations only in files that are new or differ from `demo/warehouse`. The comparison skips `.git`, so the starting commit is not an edit. The customers UTC cast does not count unless the agent edits that file. Token counts are read from the agent's JSON when it prints cursor-agent `usage.inputTokens` / `outputTokens` / `cacheReadTokens` or Claude `usage.input_tokens` / `output_tokens` / `cache_read_input_tokens`. The estimated prompt size is the prompt length divided by 4. Results are written to `out/bench.json` and `out/bench.md`.
 
-| arm | violations | input tokens | output tokens | est. prompt tokens | seconds |
-| --- | --- | --- | --- | --- | --- |
-| none |  |  |  |  |  |
-| stuffed |  |  |  |  |  |
-| meko |  |  |  |  |  |
+## Results
 
-Fill the table from `out/bench.md` after a run. The command:
+Session 2 (add a refunds staging model) on a ~32k-token synthetic knowledge corpus. Agent: Cursor CLI composer-2.5. n=3 per arm, a small sample, one task. Means are from `docs/bench/run1.json`, `docs/bench/run2.json`, and `docs/bench/run3.json`. Input tokens are the agent's reported input and exclude cached reads. Token means are rounded to the nearest token; seconds to one decimal.
+
+| arm | violations (run 1, 2, 3) | mean input tokens | mean output tokens | mean seconds |
+| --- | --- | --- | --- | --- |
+| none | 2, 3, 2 | 30,747 | 1,846 | 24.4 |
+| stuffed | 1, 1, 1 | 48,100 | 1,527 | 51.3 |
+| meko | 0, 0, 0 | 59,322 | 5,265 | 48.9 |
+
+The Meko arm produced 0 violations in all 3 runs. The stuffed-docs baseline produced 1 each. The New York time-zone lesson exists only in Meko's shared memory, never in the docs. The none arm produced 2–3 (2, 3, and 2).
+
+Meko did not reduce input tokens in this setup. Its per-run input (70,259; 47,553; 60,153) was similar to or above the stuffed baseline (48,015; 47,924; 48,360), because MCP tool schemas and several searches are billed too. The token savings Meko advertises show up as the corpus grows, which this small demo does not demonstrate.
+
+The end-to-end proof is the two-agent run in [docs/example-run/README.md](docs/example-run/README.md): agent A (Cursor CLI, grok-4.7-medium-fast) learned the timezone lesson, and agent B (Cursor CLI, gpt-5.3-codex-fast), from a fresh copy of the same repo, added the refunds model with 0 violations introduced.
+
+The command:
 
 ```bash
 python -m carryover bench \

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.4
+
+- 0.3.4 docs: results of the session 2 three-arm bench (n=3), with violation counts and mean tokens and seconds — written with the Cursor agent CLI (grok-4.7) because Claude Code was at its usage limit
+
 ## 0.3.3
 
 - 0.3.3 a TEAM LESSON states its scope in general terms, reuses or invents a PRJ-<TOPIC>-NN rule id, and includes the exact SQL to copy, and decision reasoning restates each applied lesson and that SQL — written with the Cursor agent CLI (grok-4.7) because Claude Code was at its usage limit
