@@ -1,0 +1,1008 @@
+[
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:08.353536149Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1302,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 0,
+    "ok": true,
+    "read_only": false,
+    "steps": [],
+    "tool": "conversation_create"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:12.268648184Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1303,
+    "kb_n": 17,
+    "memory_n": 0,
+    "ms": 137,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 8,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 27,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 137,
+        "n": 17
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:12.961695535Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1304,
+    "kb_n": 18,
+    "memory_n": 0,
+    "ms": 189,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 8,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 27,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 188,
+        "n": 18
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:13.226838949Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1305,
+    "kb_n": 19,
+    "memory_n": 0,
+    "ms": 200,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 5,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 21,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 199,
+        "n": 19
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:13.668180781Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1306,
+    "kb_n": 20,
+    "memory_n": 0,
+    "ms": 131,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 3,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 22,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 130,
+        "n": 20
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:14.072479595Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1307,
+    "kb_n": 4,
+    "memory_n": 0,
+    "ms": 184,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 3,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 26,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 183,
+        "n": 4
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:14.606704559Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1308,
+    "kb_n": 20,
+    "memory_n": 0,
+    "ms": 192,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 3,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 18,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 191,
+        "n": 20
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:15.01976194Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1309,
+    "kb_n": 1,
+    "memory_n": 0,
+    "ms": 123,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 3,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 35,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 122,
+        "n": 1
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:15.453681885Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1310,
+    "kb_n": 1,
+    "memory_n": 0,
+    "ms": 197,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 6,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 16,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 196,
+        "n": 1
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:15.882758546Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1311,
+    "kb_n": 1,
+    "memory_n": 0,
+    "ms": 259,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 4,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 15,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 258,
+        "n": 1
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:16.30493257Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1312,
+    "kb_n": 1,
+    "memory_n": 0,
+    "ms": 287,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 6,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 22,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 287,
+        "n": 1
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:16.751274798Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1313,
+    "kb_n": 16,
+    "memory_n": 0,
+    "ms": 169,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 3,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 16,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 169,
+        "n": 16
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:17.001413053Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1314,
+    "kb_n": 2,
+    "memory_n": 0,
+    "ms": 151,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 3,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 33,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 150,
+        "n": 2
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:44.453809318Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1315,
+    "kb_n": 15,
+    "memory_n": 0,
+    "ms": 129,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 11,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 27,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 128,
+        "n": 15
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:45.065775037Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1316,
+    "kb_n": 7,
+    "memory_n": 0,
+    "ms": 118,
+    "ok": true,
+    "read_only": true,
+    "steps": [],
+    "tool": "knowledgebase_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:45.471209298Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1317,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 9,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "memory_search",
+        "ms": 9,
+        "n": 0
+      }
+    ],
+    "tool": "memory_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:02:45.760853948Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1318,
+    "kb_n": 20,
+    "memory_n": 0,
+    "ms": 174,
+    "ok": true,
+    "read_only": true,
+    "steps": [],
+    "tool": "knowledgebase_search"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:03:51.405637349Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1319,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 39,
+    "ok": true,
+    "read_only": false,
+    "steps": [],
+    "tool": "memory_add"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:03:54.552126328Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1320,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 5,
+    "ok": true,
+    "read_only": false,
+    "steps": [],
+    "tool": "memory_promote"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:03:57.820747779Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1321,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 0,
+    "ok": true,
+    "read_only": false,
+    "steps": [],
+    "tool": "conversation_add_message"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:04:00.913278003Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1322,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 0,
+    "ok": true,
+    "read_only": false,
+    "steps": [],
+    "tool": "conversation_add_message"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:04:12.980570547Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1323,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 0,
+    "ok": true,
+    "read_only": false,
+    "steps": [],
+    "tool": "artifact_put"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:26.228686568Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1326,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 0,
+    "ok": true,
+    "read_only": false,
+    "steps": [],
+    "tool": "conversation_create"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:31.015467958Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1327,
+    "kb_n": 19,
+    "memory_n": 0,
+    "ms": 167,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 18,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 23,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 167,
+        "n": 19
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:31.206418556Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1328,
+    "kb_n": 20,
+    "memory_n": 0,
+    "ms": 209,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 5,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 11,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 209,
+        "n": 20
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:31.430282063Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1329,
+    "kb_n": 9,
+    "memory_n": 0,
+    "ms": 287,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 23,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 42,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 287,
+        "n": 9
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:31.726907119Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1330,
+    "kb_n": 10,
+    "memory_n": 0,
+    "ms": 327,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 15,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 26,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 326,
+        "n": 10
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:32.077527722Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1331,
+    "kb_n": 18,
+    "memory_n": 0,
+    "ms": 239,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 10,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 29,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 238,
+        "n": 18
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:32.332304924Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1332,
+    "kb_n": 4,
+    "memory_n": 0,
+    "ms": 479,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 21,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 31,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 478,
+        "n": 4
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:32.828659219Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1333,
+    "kb_n": 12,
+    "memory_n": 0,
+    "ms": 396,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 17,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 41,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 395,
+        "n": 12
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:33.229929815Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1334,
+    "kb_n": 3,
+    "memory_n": 0,
+    "ms": 347,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "memory_search",
+        "ms": 51,
+        "n": 0
+      },
+      {
+        "step": "conversation_search",
+        "ms": 52,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 346,
+        "n": 3
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:33.607692083Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1335,
+    "kb_n": 5,
+    "memory_n": 0,
+    "ms": 375,
+    "ok": true,
+    "read_only": true,
+    "steps": [
+      {
+        "step": "conversation_search",
+        "ms": 12,
+        "n": 0
+      },
+      {
+        "step": "memory_search",
+        "ms": 40,
+        "n": 0
+      },
+      {
+        "step": "knowledge_base_search",
+        "ms": 374,
+        "n": 5
+      }
+    ],
+    "tool": "context_search"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:48.046500099Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1336,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 0,
+    "ok": true,
+    "read_only": false,
+    "steps": [],
+    "tool": "conversation_add_message"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:04:58.844205981Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1337,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 0,
+    "ok": true,
+    "read_only": false,
+    "steps": [],
+    "tool": "artifact_put"
+  },
+  {
+    "agent_id": "cursor-composer",
+    "at": "2026-12-09T06:05:03.132875082Z",
+    "client": "",
+    "conversation_id": "a9e684f4fb115acf98063125c96d9d36",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1341,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 0,
+    "ok": true,
+    "read_only": true,
+    "steps": [],
+    "tool": "conversation_get"
+  },
+  {
+    "agent_id": "cursor-grok",
+    "at": "2026-12-09T06:05:03.134109564Z",
+    "client": "",
+    "conversation_id": "3ef1d536cc09a7452e77403457b7a52b",
+    "conversation_n": 0,
+    "datapack_id": "d9d15740-baa9-4c64-bbe1-b29202fc72ba",
+    "error_code": "",
+    "has_contents": false,
+    "id": 1342,
+    "kb_n": 0,
+    "memory_n": 0,
+    "ms": 0,
+    "ok": true,
+    "read_only": true,
+    "steps": [],
+    "tool": "conversation_get"
+  }
+]
