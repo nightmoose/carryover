@@ -15,12 +15,13 @@ def test_check_cli_text_and_json(capsys):
     assert main(["check", str(WAREHOUSE)]) == 1
     out = capsys.readouterr().out
     assert "LOB-FIN-01" in out
+    assert "PRJ-TZ-02" in out
     assert "stg_shop__orders.sql" in out
-    assert "2 violation(s)" in out
+    assert "4 violation(s)" in out
     assert main(["check", str(WAREHOUSE), "--json"]) == 1
     payload = json.loads(capsys.readouterr().out)
-    assert len(payload) == 2
-    assert payload[0]["rule_id"] == "LOB-FIN-01"
+    assert len(payload) == 4
+    assert {item["rule_id"] for item in payload} == {"LOB-FIN-01", "PRJ-TZ-02"}
 
 
 def test_module_entrypoint_check():
@@ -37,12 +38,17 @@ def test_module_entrypoint_check():
     assert "MEKO_TOKEN" not in proc.stdout
 
 
-def test_stub_commands_not_implemented(capsys):
-    assert main(["trace", "--datapack", "carryover-demo"]) == 0
-    assert main(["explain", "abc"]) == 0
-    assert main(["bench", "--task", "demo/tasks/session2.md"]) == 0
-    out = capsys.readouterr().out
-    assert out.count("not implemented yet") == 3
+def test_run_demo_script_is_valid_bash():
+    script = ROOT / "demo" / "run_demo.sh"
+    text = script.read_text(encoding="utf-8")
+    assert "--skip-agents" in text
+    assert "--bench" in text
+    assert "--fresh" in text
+    assert "carryover-demo-" in text
+    assert "--approve-mcps" in text
+    assert "CURSOR_AGENT" in text
+    proc = subprocess.run(["bash", "-n", str(script)], check=False, capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
 
 
 def test_cli_init_uses_stub(monkeypatch, capsys):
@@ -77,12 +83,38 @@ def test_tasks_do_not_leak_the_answer():
     session2 = (ROOT / "demo" / "tasks" / "session2.md").read_text(encoding="utf-8")
     assert "100x" in session1
     assert "stg_shop__orders.sql" in session1
+    assert "evening orders show up on the next day" in session1
+    assert "New York local time with no offset" in session1
     lowered = session1.lower()
     assert "cents" not in lowered
     assert "numeric" not in lowered
+    assert "refund" not in lowered
+    assert "america/new_york" not in lowered
     assert "stg_shop__refunds.sql" in session2
     for word in ("cents", "pii", "utc", "sha256", "numeric"):
         assert word not in session2.lower()
+
+
+def test_timezone_fact_is_not_in_seeded_docs():
+    scoring = (ROOT / "demo" / "scoring" / "learned_rules.json").read_text(encoding="utf-8")
+    assert "PRJ-TZ-02" in scoring
+    assert "America/New_York" in scoring
+    assert scoring.startswith("{")
+    assert "Ground truth used only by the checker to score results. It is never given to agents and is not seeded into Meko." in scoring
+    banned = ("america/new_york", "new york")
+    corpus = list((ROOT / "demo" / "knowledge").glob("*.md"))
+    corpus.append(ROOT / "demo" / "standards.json")
+    corpus.extend((ROOT / "demo" / "warehouse").rglob("*"))
+    for path in corpus:
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8").lower()
+        for phrase in banned:
+            assert phrase not in text, path
+    adr = (ROOT / "demo" / "knowledge" / "adr-0008-timezone-policy.md").read_text(encoding="utf-8")
+    lineage = (ROOT / "demo" / "knowledge" / "lineage.md").read_text(encoding="utf-8")
+    assert "Sources are assumed UTC unless documented." in adr
+    assert "Sources are assumed UTC unless documented." in lineage
 
 
 def test_knowledge_corpus_size_and_required_docs():

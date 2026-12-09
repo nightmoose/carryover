@@ -37,13 +37,19 @@ def _ids(violations, rule_id: str | None = None) -> list[str]:
 
 def test_demo_warehouse_has_the_orders_bug():
     violations = check(WAREHOUSE)
-    assert len(violations) == 2
-    assert {item.rule_id for item in violations} == {"LOB-FIN-01"}
-    assert {item.file for item in violations} == {"models/staging/stg_shop__orders.sql"}
-    assert all(item.line == 6 for item in violations)
-    blob = " ".join(item.message for item in violations)
+    money = [item for item in violations if item.rule_id == "LOB-FIN-01"]
+    timezone = [item for item in violations if item.rule_id == "PRJ-TZ-02"]
+    assert len(money) == 2
+    assert {item.file for item in money} == {"models/staging/stg_shop__orders.sql"}
+    assert all(item.line == 6 for item in money)
+    blob = " ".join(item.message for item in money)
     assert "float" in blob
     assert "amount_usd" in blob
+    assert {item.file for item in timezone} == {
+        "models/staging/stg_shop__orders.sql",
+        "models/staging/stg_shop__customers.sql",
+    }
+    assert all("America/New_York" in item.message for item in timezone)
 
 
 def test_fixed_orders_model_is_clean(tmp_path: Path):
@@ -57,19 +63,21 @@ def test_fixed_orders_model_is_clean(tmp_path: Path):
                 "    customer_id,",
                 "    cast(amount_cents as numeric(18,2)) / 100 as amount_usd,",
                 "    currency,",
-                "    created_at at time zone 'UTC' as created_at_utc",
+                "    created_at at time zone 'America/New_York' at time zone 'UTC' as created_at_utc",
                 "from {{ source('shop', 'orders') }}",
                 "",
             ]
         ),
         encoding="utf-8",
     )
-    assert check(dest) == []
+    remaining = check(dest)
+    assert [item.file for item in remaining] == ["models/staging/stg_shop__customers.sql"]
+    assert remaining[0].rule_id == "PRJ-TZ-02"
 
 
-def test_customers_fixture_is_clean():
+def test_customers_fixture_keeps_plain_utc_debt():
     violations = [item for item in check(WAREHOUSE) if item.file.endswith("stg_shop__customers.sql")]
-    assert violations == []
+    assert [item.rule_id for item in violations] == ["PRJ-TZ-02"]
 
 
 @pytest.mark.parametrize("column", ["email", "phone", "ip_address"])
@@ -205,7 +213,7 @@ def test_money_compliant_refunds(tmp_path: Path):
                 "    order_id,\n"
                 "    cast(refund_cents as numeric(18,2)) / 100 as refund_usd,\n"
                 "    reason,\n"
-                "    created_at at time zone 'UTC' as created_at_utc\n"
+                "    created_at at time zone 'America/New_York' at time zone 'UTC' as created_at_utc\n"
                 "from {{ source('shop', 'refunds') }}\n"
             ),
             "models/staging/schema.yml": _schema([("stg_shop__refunds", "refund_id", ["unique", "not_null"])]),
@@ -310,3 +318,71 @@ def test_inline_schema_tests(tmp_path: Path):
 def test_missing_directory(tmp_path: Path):
     with pytest.raises(FileNotFoundError):
         check(tmp_path / "nope")
+
+
+def test_shop_plain_utc_is_rejected_and_new_york_is_accepted(tmp_path: Path):
+    utc = _repo(
+        tmp_path / "utc",
+        {
+            "models/staging/stg_shop__orders.sql": (
+                "select order_id, created_at at time zone 'UTC' as created_at_utc\n"
+                "from {{ source('shop', 'orders') }}\n"
+            ),
+            "models/staging/schema.yml": _schema([("stg_shop__orders", "order_id", ["unique", "not_null"])]),
+        },
+    )
+    local = _repo(
+        tmp_path / "local",
+        {
+            "models/staging/stg_shop__orders.sql": (
+                "select order_id,\n"
+                "    created_at at time zone 'America/New_York' at time zone 'UTC' as created_at_utc\n"
+                "from {{ source('shop', 'orders') }}\n"
+            ),
+            "models/staging/schema.yml": _schema([("stg_shop__orders", "order_id", ["unique", "not_null"])]),
+        },
+    )
+    wrong_order = _repo(
+        tmp_path / "wrong",
+        {
+            "models/staging/stg_shop__orders.sql": (
+                "select order_id,\n"
+                "    created_at at time zone 'UTC' at time zone 'America/New_York' as created_at_utc\n"
+                "from {{ source('shop', 'orders') }}\n"
+            ),
+            "models/staging/schema.yml": _schema([("stg_shop__orders", "order_id", ["unique", "not_null"])]),
+        },
+    )
+    other = _repo(
+        tmp_path / "other",
+        {
+            "models/staging/stg_billing__invoices.sql": (
+                "select invoice_id, created_at at time zone 'UTC' as created_at_utc\n"
+                "from {{ source('billing', 'invoices') }}\n"
+            ),
+            "models/staging/schema.yml": _schema([("stg_billing__invoices", "invoice_id", ["unique", "not_null"])]),
+        },
+    )
+    utc_ids = _ids(check(utc))
+    assert utc_ids == ["PRJ-TZ-02"]
+    assert check(local) == []
+    assert "PRJ-TZ-02" in _ids(check(wrong_order))
+    assert check(other) == []
+
+
+def test_changed_since_ignores_untouched_files(tmp_path: Path):
+    base = tmp_path / "base"
+    edited = tmp_path / "edited"
+    shutil.copytree(WAREHOUSE, base)
+    shutil.copytree(WAREHOUSE, edited)
+    assert check(edited, changed_since=base) == []
+    refunds = edited / "models" / "staging" / "stg_shop__refunds.sql"
+    refunds.write_text(
+        "select refund_id, created_at at time zone 'UTC' as created_at_utc\n"
+        "from {{ source('shop', 'refunds') }}\n",
+        encoding="utf-8",
+    )
+    found = check(edited, changed_since=base)
+    assert found
+    assert {item.file for item in found} == {"models/staging/stg_shop__refunds.sql"}
+    assert "PRJ-TZ-02" in {item.rule_id for item in found}

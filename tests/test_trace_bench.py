@@ -1,0 +1,251 @@
+import json
+import sys
+from pathlib import Path
+
+from carryover.bench import parse_usage, run_bench
+from carryover.cli import main
+from carryover.stub import OfflineStub
+from carryover.trace import explain_text, render_trace
+
+ROOT = Path(__file__).resolve().parents[1]
+WAREHOUSE = ROOT / "demo" / "warehouse"
+STANDARDS = {item["id"] for item in json.loads((ROOT / "demo" / "standards.json").read_text(encoding="utf-8"))}
+
+
+def _pack(stub: OfflineStub, name: str = "carryover-demo") -> str:
+    boot = stub.call("conversation_create", agent_id="carryover-seed", title="bootstrap", session_id=f"boot-{name}")
+    created = stub.call("datapack_create", name=name, conversation_id=boot["id"])
+    return created["datapack_id"]
+
+
+def test_trace_says_no_sessions_yet(monkeypatch, tmp_path, capsys):
+    stub = OfflineStub()
+    _pack(stub)
+    monkeypatch.setattr("carryover.cli.MekoClient", lambda *args, **kwargs: stub)
+    out = tmp_path / "trace.md"
+    html = tmp_path / "trace.html"
+    assert main(["trace", "--datapack", "carryover-demo", "--out", str(out), "--html", str(html)]) == 0
+    printed = capsys.readouterr().out
+    text = out.read_text(encoding="utf-8")
+    page = html.read_text(encoding="utf-8")
+    assert "No sessions yet." in text
+    assert "No sessions yet." in printed
+    assert "content_hash: " in printed
+    assert text.startswith("# Decision story")
+    assert "# Audit report" in text
+    assert "<link" not in page
+    assert "http://" not in page
+    assert "Decision story" in page
+    assert "No sessions yet." in page
+    assert page.index("Decision story") < page.index("Audit report")
+
+
+def test_cross_agent_provenance_from_rule_id_and_memory_citation():
+    learning_id = "11111111-1111-1111-1111-111111111111"
+    conversations = [
+        {
+            "id": "seed",
+            "agent_id": "carryover-seed",
+            "title": "carryover seed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "messages": [],
+        },
+        {
+            "id": "session-a",
+            "agent_id": "cursor-grok",
+            "title": "Revenue and evening orders",
+            "created_at": "2026-12-02T00:00:00Z",
+            "messages": [
+                {
+                    "message_id": "msg-a",
+                    "input": "Fix the orders model.",
+                    "output": "Converted shop created_at from New York local time to UTC.",
+                    "reasoning": "The platform confirmed the zone today.",
+                    "plan": ["Read the task", "Fix the model"],
+                    "metadata": {
+                        "kind": "decision",
+                        "files": ["models/staging/stg_shop__orders.sql"],
+                        "rule_ids": ["PRJ-TZ-02"],
+                        "searches": ["shop created_at timezone"],
+                    },
+                }
+            ],
+        },
+        {
+            "id": "session-b",
+            "agent_id": "claude-code",
+            "title": "Refunds staging",
+            "created_at": "2026-12-03T00:00:00Z",
+            "messages": [
+                {
+                    "message_id": "msg-b",
+                    "input": "Add refunds.",
+                    "output": "Staged refunds with the New York conversion.",
+                    "reasoning": f"Followed memory {learning_id}.",
+                    "plan": ["Apply the lesson"],
+                    "metadata": {
+                        "kind": "decision",
+                        "files": ["models/staging/stg_shop__refunds.sql"],
+                        "rule_ids": ["PRJ-TZ-02", "LOB-FIN-01"],
+                        "retrieved": [{"memory_id": learning_id, "query": "refunds timezone"}],
+                    },
+                }
+            ],
+        },
+    ]
+    memories = [
+        {
+            "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            "agent_id": "carryover-seed",
+            "conversation_id": "seed",
+            "data": "LOB-FIN-01: Money is integer cents.",
+            "metadata": {"kind": "standard", "rule_id": "LOB-FIN-01"},
+            "promoted": True,
+        },
+        {
+            "id": learning_id,
+            "agent_id": "cursor-grok",
+            "conversation_id": "session-a",
+            "data": "Shop created_at is New York local time with no offset.",
+            "metadata": {},
+            "promoted": True,
+        },
+    ]
+    report = render_trace(
+        datapack_name="carryover-demo",
+        conversations=conversations,
+        memories=memories,
+        metrics={
+            "context_size": {"tokens": 10, "knowledge": {"tokens": 8}, "memories": {"tokens": 1}, "conversations": {"tokens": 1}},
+            "context_efficiency": {"tokens_sent": 4, "tokens_saved": 6},
+            "context_relevance": {"high": 1, "mid": 0, "low": 0},
+            "searches": 2,
+        },
+        check_before=[{"rule_id": "LOB-FIN-01"}, {"rule_id": "PRJ-TZ-02"}],
+        check_after=[],
+        standard_ids=STANDARDS,
+    )
+    blob = report.markdown
+    assert "learned by cursor-grok in Revenue and evening orders, applied by claude-code in Refunds staging" in blob
+    assert blob.startswith("# Decision story")
+    assert blob.index("# Decision story") < blob.index("# Decisions") < blob.index("# Audit report")
+    assert len(report.story) <= 10
+    assert "cursor-grok" in report.story[0]
+    assert any("learned by cursor-grok" in line for line in report.story)
+    assert "2 problem(s) after the first session" in " ".join(report.story)
+    assert "0 after the second" in " ".join(report.story)
+    assert "<link" not in report.html
+    assert "shop created_at timezone" in blob
+    prose = explain_text(report, "msg-b")
+    assert prose is not None
+    assert "claude-code" in prose
+    assert "learned by cursor-grok in Revenue and evening orders, applied by claude-code in Refunds staging" in prose
+    lesson = explain_text(report, learning_id)
+    assert lesson is not None
+    assert "cursor-grok" in lesson
+    assert "Refunds staging" in lesson
+    assert "LOB-FIN-01" in blob
+    assert "learned by carryover-seed" not in blob
+
+
+def test_rule_id_in_memory_text_links_sessions():
+    report = render_trace(
+        datapack_name="demo",
+        conversations=[
+            {
+                "id": "a",
+                "agent_id": "cursor-grok",
+                "title": "Session A",
+                "created_at": "2026-01-01T00:00:00Z",
+                "messages": [
+                    {
+                        "message_id": "m1",
+                        "input": "fix",
+                        "output": "fixed orders",
+                        "reasoning": "zone",
+                        "plan": ["fix"],
+                        "metadata": {"kind": "decision", "rule_ids": ["PRJ-TZ-02"]},
+                    }
+                ],
+            },
+            {
+                "id": "b",
+                "agent_id": "cursor-codex",
+                "title": "Session B",
+                "created_at": "2026-01-02T00:00:00Z",
+                "messages": [
+                    {
+                        "message_id": "m2",
+                        "input": "refunds",
+                        "output": "added refunds",
+                        "reasoning": "used the lesson",
+                        "plan": ["add"],
+                        "metadata": {"kind": "decision", "rule_ids": ["PRJ-TZ-02"]},
+                    }
+                ],
+            },
+        ],
+        memories=[
+            {
+                "id": "22222222-2222-2222-2222-222222222222",
+                "agent_id": "cursor-grok",
+                "conversation_id": "a",
+                "data": "PRJ-TZ-02: created_at at time zone 'America/New_York' at time zone 'UTC' as created_at_utc.",
+                "promoted": True,
+            }
+        ],
+        metrics={},
+        check_before=None,
+        check_after=None,
+        standard_ids=STANDARDS,
+    )
+    assert "learned by cursor-grok in Session A, applied by cursor-codex in Session B" in report.markdown
+
+
+def test_bench_fake_agent_counts_only_introduced_violations(tmp_path):
+    out = tmp_path / "bench.json"
+    cmd = f"{sys.executable} {ROOT / 'tests' / 'fixtures' / 'fake_agent.py'} {{prompt_file}} {{workdir}}"
+    payload = run_bench(
+        task=ROOT / "demo" / "tasks" / "session2.md",
+        agent_cmd=cmd,
+        base=WAREHOUSE,
+        out=out,
+        arms=["none", "stuffed", "meko"],
+        datapack="carryover-demo",
+        demo=ROOT / "demo",
+        timeout=30,
+    )
+    by_arm = {row["arm"]: row for row in payload["arms"]}
+    assert by_arm["none"]["violations"] > by_arm["stuffed"]["violations"] > by_arm["meko"]["violations"]
+    assert by_arm["meko"]["violations"] == 0
+    assert "PRJ-TZ-02" in by_arm["stuffed"]["rule_ids"]
+    assert "PRJ-TZ-02" not in by_arm["meko"]["rule_ids"]
+    assert by_arm["stuffed"]["est_prompt_tokens"] > by_arm["none"]["est_prompt_tokens"]
+    assert by_arm["stuffed"]["input_tokens"] > by_arm["none"]["input_tokens"]
+    assert by_arm["none"]["output_tokens"] > 0
+    assert by_arm["none"]["seconds"] >= 0
+    markdown = (tmp_path / "bench.md").read_text(encoding="utf-8")
+    assert "| none |" in markdown
+    assert "| stuffed |" in markdown
+    assert "| meko |" in markdown
+    assert "America/New_York" not in (ROOT / "demo" / "tasks" / "session2.md").read_text(encoding="utf-8")
+    saved = json.loads(out.read_text(encoding="utf-8"))
+    assert saved["arms"][0]["arm"] == "none"
+
+
+def test_parse_usage_claude_and_cursor_shapes():
+    cursor = parse_usage('noise {"usage": {"inputTokens": 11, "outputTokens": 4, "cacheReadTokens": 2}}')
+    assert cursor == {"input_tokens": 11, "output_tokens": 4, "cache_read_tokens": 2}
+    claude = parse_usage('{"usage": {"input_tokens": 7, "output_tokens": 1, "cache_read_input_tokens": 9}}')
+    assert claude["input_tokens"] == 7
+    assert claude["cache_read_tokens"] == 9
+
+
+def test_stuffed_prompt_does_not_include_ground_truth(tmp_path):
+    from carryover.bench import _prompt
+
+    text = _prompt("stuffed", "Add refunds.\n", ROOT / "demo")
+    assert "standards.json" in text
+    assert "America/New_York" not in text
+    assert "PRJ-TZ-02" not in text
+    assert "Ground truth" not in text

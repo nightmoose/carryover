@@ -1,6 +1,6 @@
 # Shop lineage
 
-Northwind Outfitters shop domain, from source extract to mart. Staging names follow `stg_<source>__<entity>.sql`. Money columns are integer cents in the source and numeric dollars in staging. Timestamps are UTC in staging. Direct identifiers are hashed in staging.
+Northwind Outfitters shop domain, from source extract to mart. Staging names follow `stg_<source>__<entity>.sql`. Money columns are integer cents in the source and numeric dollars in staging. Timestamps are UTC in staging. Sources are assumed UTC unless documented. Direct identifiers are hashed in staging.
 
 ## orders
 

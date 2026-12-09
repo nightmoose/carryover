@@ -1,0 +1,12 @@
+{
+  "note": "Ground truth used only by the checker to score results. It is never given to agents and is not seeded into Meko.",
+  "rules": [
+    {
+      "id": "PRJ-TZ-02",
+      "layer": "project",
+      "title": "Shop created_at is New York local time",
+      "text": "The shop platform writes created_at (orders, customers, refunds) in America/New_York local time with no offset. Convert with `created_at at time zone 'America/New_York' at time zone 'UTC' as created_at_utc`.",
+      "check": "shop_created_at_new_york"
+    }
+  ]
+}

@@ -7,10 +7,12 @@ import json
 import sys
 from dataclasses import asdict
 
+from carryover.bench import render_markdown, run_bench
 from carryover.check import check
 from carryover.connect import connect
 from carryover.meko import MekoClient, MekoError, _redact
 from carryover.seed import init_datapack
+from carryover.trace import explain_datapack, trace_datapack
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -31,25 +33,34 @@ def build_parser() -> argparse.ArgumentParser:
     check_parser = sub.add_parser("check", help="run warehouse standard checks")
     check_parser.add_argument("repo")
     check_parser.add_argument("--json", action="store_true")
+    check_parser.add_argument(
+        "--changed-since",
+        default=None,
+        help="report violations only in files that are new or differ from this directory",
+    )
     check_parser.set_defaults(func=_cmd_check)
 
     trace_parser = sub.add_parser("trace", help="render a decision story")
-    trace_parser.add_argument("--datapack", default=None)
+    trace_parser.add_argument("--datapack", required=True)
     trace_parser.add_argument("--out", default=None)
     trace_parser.add_argument("--html", default=None)
-    trace_parser.set_defaults(func=_cmd_stub)
+    trace_parser.set_defaults(func=_cmd_trace)
 
     explain_parser = sub.add_parser("explain", help="explain one decision")
-    explain_parser.add_argument("target", nargs="?")
-    explain_parser.set_defaults(func=_cmd_stub)
+    explain_parser.add_argument("target")
+    explain_parser.add_argument("--datapack", default="carryover-demo")
+    explain_parser.set_defaults(func=_cmd_explain)
 
     bench_parser = sub.add_parser("bench", help="compare baseline and Meko arms")
-    bench_parser.add_argument("--task", default=None)
-    bench_parser.add_argument("--agent-cmd", default=None)
-    bench_parser.add_argument("--arms", default=None)
-    bench_parser.add_argument("--out", default=None)
-    bench_parser.add_argument("--base", default=None)
-    bench_parser.set_defaults(func=_cmd_stub)
+    bench_parser.add_argument("--task", required=True)
+    bench_parser.add_argument("--agent-cmd", required=True)
+    bench_parser.add_argument("--arms", default="none,stuffed,meko")
+    bench_parser.add_argument("--out", required=True)
+    bench_parser.add_argument("--base", required=True)
+    bench_parser.add_argument("--datapack", default="carryover-demo")
+    bench_parser.add_argument("--agent", default="cursor", choices=["cursor", "claude", "codex"])
+    bench_parser.add_argument("--agent-id", default=None)
+    bench_parser.set_defaults(func=_cmd_bench)
     return parser
 
 
@@ -74,7 +85,7 @@ def _cmd_connect(args: argparse.Namespace) -> int:
 
 
 def _cmd_check(args: argparse.Namespace) -> int:
-    violations = check(args.repo)
+    violations = check(args.repo, changed_since=args.changed_since)
     if args.json:
         print(json.dumps([asdict(item) for item in violations], indent=2))
     else:
@@ -87,6 +98,35 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return 1 if violations else 0
 
 
-def _cmd_stub(_args: argparse.Namespace) -> int:
-    print("not implemented yet")
+def _cmd_trace(args: argparse.Namespace) -> int:
+    report, content_hash = trace_datapack(
+        MekoClient(),
+        args.datapack,
+        out=args.out,
+        html_out=args.html,
+    )
+    for line in report.story:
+        print(f"- {line}")
+    print(f"content_hash: {content_hash}")
+    return 0
+
+
+def _cmd_explain(args: argparse.Namespace) -> int:
+    print(explain_datapack(MekoClient(), args.datapack, args.target), end="")
+    return 0
+
+
+def _cmd_bench(args: argparse.Namespace) -> int:
+    arms = [item.strip() for item in str(args.arms).split(",") if item.strip()]
+    payload = run_bench(
+        task=args.task,
+        agent_cmd=args.agent_cmd,
+        base=args.base,
+        out=args.out,
+        arms=arms,
+        datapack=args.datapack,
+        agent=args.agent,
+        agent_id=args.agent_id,
+    )
+    print(render_markdown(payload), end="")
     return 0

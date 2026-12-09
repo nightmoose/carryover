@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,11 +35,27 @@ class Violation:
     message: str
 
 
-def check(repo_path: str | Path) -> list[Violation]:
+def load_learned_rules(path: str | Path | None = None) -> list[dict]:
+    """Ground-truth lessons. Not seeded into Meko and not given to agents."""
+    rule_path = Path(path) if path is not None else _default_learned_rules_path()
+    if not rule_path.is_file():
+        return []
+    payload = json.loads(rule_path.read_text(encoding="utf-8"))
+    rules = payload.get("rules") if isinstance(payload, dict) else payload
+    if not isinstance(rules, list):
+        return []
+    return [rule for rule in rules if isinstance(rule, dict) and rule.get("id")]
+
+
+def check(repo_path: str | Path, changed_since: str | Path | None = None) -> list[Violation]:
     root = Path(repo_path)
     if not root.is_dir():
         raise FileNotFoundError(f"not a directory: {root}")
+    base = Path(changed_since) if changed_since is not None else None
+    if base is not None and not base.is_dir():
+        raise FileNotFoundError(f"not a directory: {base}")
     schema, locations = _load_schemas(root)
+    learned = load_learned_rules()
     violations: list[Violation] = []
     for path in sorted(root.glob("models/**/*.sql")):
         if not path.is_file():
@@ -53,8 +70,29 @@ def check(repo_path: str | Path) -> list[Violation]:
             violations.extend(_check_time(masked, rel))
             violations.extend(_check_tests(path, rel, schema, locations))
         violations.extend(_check_select_star(masked, rel))
+        violations.extend(_check_learned(masked, rel, learned))
+    if base is not None:
+        changed = _changed_files(root, base)
+        violations = [item for item in violations if item.file in changed]
     violations.sort(key=lambda item: (item.file, item.line, item.rule_id, item.message))
     return violations
+
+
+def _default_learned_rules_path() -> Path:
+    return Path(__file__).resolve().parents[1] / "demo" / "scoring" / "learned_rules.json"
+
+
+def _changed_files(root: Path, base: Path) -> set[str]:
+    """Files that are new or whose bytes differ from the base directory."""
+    changed: set[str] = set()
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root).as_posix()
+        other = base / rel
+        if not other.is_file() or other.read_bytes() != path.read_bytes():
+            changed.add(rel)
+    return changed
 
 
 def _is_staging(path: Path, root: Path) -> bool:
@@ -188,6 +226,52 @@ def _check_money(sql: str, rel: str) -> list[Violation]:
                 line,
                 f"{column} must be exposed as {stem}_usd using "
                 f"cast({column} as numeric(18,2)) / 100",
+            )
+        )
+    return found
+
+
+_SHOP_SOURCE = re.compile(r"(?is)\bsource\s*\(\s*['\"]shop['\"]")
+_NY_THEN_UTC = re.compile(
+    r"(?is)\bat\s+time\s+zone\s+['\"]America/New_York['\"]"
+    r".{0,200}?\bat\s+time\s+zone\s+['\"]UTC['\"]"
+)
+
+
+def _check_learned(sql: str, rel: str, rules: list[dict]) -> list[Violation]:
+    found: list[Violation] = []
+    for rule in rules:
+        if rule.get("id") == "PRJ-TZ-02" or rule.get("check") == "shop_created_at_new_york":
+            found.extend(_check_shop_timezone(sql, rel, str(rule["id"])))
+    return found
+
+
+def _check_shop_timezone(sql: str, rel: str, rule_id: str) -> list[Violation]:
+    """Shop-sourced models must convert created_at from America/New_York to UTC."""
+    if not _SHOP_SOURCE.search(sql):
+        return []
+    found: list[Violation] = []
+    seen: set[int] = set()
+    for match in re.finditer(r"(?i)\bcreated_at\b", sql):
+        window = sql[match.start() : match.start() + 500]
+        later = re.search(r"(?i)\bcreated_at\b", window[len("created_at") :])
+        if later:
+            window = window[: len("created_at") + later.start()]
+        if not re.search(r"(?i)\bat\s+time\s+zone\b", window):
+            continue
+        if _NY_THEN_UTC.search(window):
+            continue
+        line = _line_of(sql, match.start())
+        if line in seen:
+            continue
+        seen.add(line)
+        found.append(
+            Violation(
+                rule_id,
+                rel,
+                line,
+                "shop created_at must include America/New_York before UTC "
+                "(created_at at time zone 'America/New_York' at time zone 'UTC' as created_at_utc)",
             )
         )
     return found

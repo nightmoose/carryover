@@ -525,6 +525,30 @@ class OfflineStub:
             payload["messages"] = list(convo["messages"])
         return payload
 
+    def _tool_memory_get_by_id(
+        self,
+        memory_id: str,
+        conversation_id: str,
+        datapack_id: str | None = None,
+        agent_id: str | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        self._need_conversation(conversation_id)
+        record = self.memories.get(memory_id)
+        if record is None or (datapack_id and record["datapack_id"] != datapack_id):
+            raise MekoError(f"No memory found with id {memory_id}.")
+        if record["promoted"]:
+            # Local Meko removes promoted memories from memory_get_by_id.
+            raise MekoError(f"No memory found with id {memory_id}.")
+        return {
+            "id": record["id"],
+            "memory": record["data"],
+            "metadata": record.get("metadata") or {},
+            "agent_id": record["agent_id"],
+            "conversation_id": record["conversation_id"],
+            "created_at": record.get("created_at"),
+        }
+
     def _tool_artifact_put(
         self,
         filename: str,

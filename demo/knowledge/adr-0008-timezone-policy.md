@@ -7,7 +7,7 @@
 
 ## Context
 
-Shop extracts store `created_at` without a zone indicator. One model assumed the warehouse session zone. Another converted to UTC in staging and again in the mart. Orders placed in the evening moved between dates depending on which model a chart used. Daily gross on the finance dashboard did not match daily gross on the operations board.
+Shop extracts store `created_at` without a zone indicator. Sources are assumed UTC unless documented. One model assumed the warehouse session zone. Another converted to UTC in staging and again in the mart. Orders placed in the evening moved between dates depending on which model a chart used. Daily gross on the finance dashboard did not match daily gross on the operations board.
 
 ## Decision
 
