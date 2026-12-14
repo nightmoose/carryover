@@ -1,5 +1,21 @@
 # Carryover
 
+## Judges: start here
+
+Demo video: https://youtu.be/RECWBwsw-d8
+
+The recorded two-agent trace can be read with no install at [docs/example-run-2/trace.md](docs/example-run-2/trace.md).
+
+To produce a fresh trace yourself:
+
+```bash
+curl -fsSL https://mekodata.ai/install.sh | sh
+git clone https://github.com/nightmoose/carryover && cd carryover
+bash demo/run_demo.sh --fresh
+```
+
+`run_demo.sh --fresh` runs two coding agents (see the Demo section below) against a new, empty datapack and writes `out/trace.md` itself.
+
 Carryover is a shared team memory for data-pipeline coding agents, built on [Meko](https://www.yugabyte.com/) (YugabyteDB). A decision one coding agent learns, in one tool and one session, is recorded with its reasoning, promoted into the team's collective memory, and applied by a different coding agent in a later session. Every decision is meant to be traceable in under two minutes.
 
 The problem: every coding agent and every tool relearns the team's standards. A fix discovered in one session (integer cents were being published as dollars) dies with that session. The next agent, often in a different product, repeats the mistake. Carryover puts the standards, the knowledge base, and the decision trace in one Meko datapack that every agent on the team can read.
@@ -59,6 +75,7 @@ flowchart TB
 Local Meko, no account:
 
 ```bash
+curl -fsSL https://mekodata.ai/install.sh | sh     # install local Meko
 export MEKO_URL=http://127.0.0.1:7777/mcp
 export MEKO_TOKEN="$(meko token)"   # or leave it unset and Carryover will run `meko token`
 python -m carryover init --datapack carryover-demo
@@ -139,7 +156,7 @@ python -m carryover bench \
 Read `out/trace.md` from the top. It is meant to take about two minutes.
 
 1. **Decision story.** At most ten short lines. Who learned what, who applied it, and what the checker found after each session. If the datapack has only the seeded standards, this section says "No sessions yet."
-2. **Decisions.** One block per session, oldest first. **Searches and retrievals** come from the local Meko call log (`GET /api/v1/calls`), filtered to that session's conversation and this datapack: the tool, what each step returned (`n`), and the milliseconds. Each decision is a card: what the agent did, why, the evidence, the plan, the files, and the rule ids. A knowledge-base document or chunk id is labeled `document <id> (knowledge base)`, with the document title when the call data has one. A promoted team lesson is still the learning for provenance when search returns it from the knowledge-base bucket (the text starts with `TEAM LESSON`, or it carries the lesson's rule id). A cross-agent line is printed only when a search step on this datapack returned hits in the memory or knowledge-base bucket, and the decision's `retrieved` or `cited` metadata or its reasoning names the learning's id or rule id: `learned by cursor-grok in Fix stg_shop__orders revenue and timezone, applied by cursor-composer in Add staging model stg_shop__refunds`. Otherwise the line is `not verified:` plus the reason. Copying another agent's file, or searching a different datapack, does not count.
+2. **Decisions.** One block per session, oldest first. **Searches and retrievals** come from the local Meko call log (`GET /api/v1/calls`), filtered to that session's conversation and this datapack: the tool, what each step returned (`n`), and the milliseconds. Each decision is a card: what the agent did, why, the evidence, the plan, the files, and the rule ids. A knowledge-base document or chunk id is labeled `document <id> (knowledge base)`, with the document title when the call data has one. A promoted team lesson is still the learning for provenance when search returns it from the knowledge-base bucket (the text starts with `TEAM LESSON`, or it carries the lesson's rule id). A cross-agent line is printed only when a search step on this datapack returned hits in the memory or knowledge-base bucket, and the decision's `retrieved` or `cited` metadata or its reasoning names the learning's id or rule id: `learned by cursor-grok in Fix stg_shop__orders revenue and timezone, applied by cursor-composer in Add staging model stg_shop__refunds` (see [docs/example-run-2/trace.md](docs/example-run-2/trace.md)). Otherwise the line is `not verified:` plus the reason. Copying another agent's file, or searching a different datapack, does not count.
 3. **Audit report.** Counts of sessions, decisions, call-log searches, memories added and promoted, and rule ids. Per session it reports **introduced** violations (files that session changed versus its starting workspace, `check --changed-since`) and the **total** in the workspace, from `out/check-session1.json` and `out/check-session2.json` when those files exist. It also includes the datapack's context size, efficiency, and relevance.
 
 The same report is saved in the datapack as an artifact named `trace.md`. The command prints that artifact's content hash. `out/trace.html` is the same story in one self-contained page. The filtered call log is written to `out/calls.json`. On Meko Cloud, or if the call-log request fails, trace skips that log and continues.
