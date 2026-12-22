@@ -972,6 +972,8 @@ def _honest_provenance(
     claim = _provenance_line(memory, session, conversations)
     if not claim:
         return None
+    if claim.startswith("not verified"):
+        return claim
     if not call_log_available:
         return "not verified: call log unavailable"
     if not retrieved_memories:
@@ -1106,12 +1108,18 @@ def _provenance_line(
     session: SessionView,
     conversations: dict[str, dict[str, Any]],
 ) -> str | None:
+    """A handoff is credited only when the learning agent and the applying agent differ.
+
+    Same session (applying your own just-written lesson, in the same conversation) is not
+    a handoff at all, so no line is printed. Same agent in a later session is a handoff
+    claim that must be refused, since the guarantee is specifically cross-agent.
+    """
     origin_id = str(memory.get("conversation_id") or "")
-    same_session = origin_id == session.conversation_id
-    agent, title = _origin(memory, conversations)
-    same_agent = agent == session.agent_id
-    if same_session and same_agent:
+    if origin_id == session.conversation_id:
         return None
+    agent, title = _origin(memory, conversations)
+    if agent == session.agent_id:
+        return f"not verified: learned and applied by the same agent ({agent}) in a later session"
     return f"learned by {agent} in {title}, applied by {session.agent_id} in {session.title}"
 
 

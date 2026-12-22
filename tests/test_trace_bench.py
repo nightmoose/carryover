@@ -187,6 +187,97 @@ def test_cross_agent_provenance_from_rule_id_and_memory_citation():
     assert "learned by carryover-seed" not in blob
 
 
+def test_same_agent_self_reuse_not_credited_as_handoff():
+    """The guarantee is cross-agent: the same agent reusing its own lesson in a
+    later session must not be printed as a "learned by X, applied by X" handoff.
+    """
+    learning_id = "55555555-5555-5555-5555-555555555555"
+    conversations = [
+        {
+            "id": "session-a",
+            "agent_id": "cursor-grok",
+            "title": "Revenue and evening orders",
+            "created_at": "2026-12-02T00:00:00Z",
+            "messages": [
+                {
+                    "message_id": "msg-a",
+                    "input": "Fix the orders model.",
+                    "output": "Converted shop created_at from New York local time to UTC.",
+                    "reasoning": "The platform confirmed the zone today.",
+                    "plan": ["Read the task", "Fix the model"],
+                    "metadata": {
+                        "kind": "decision",
+                        "files": ["models/staging/stg_shop__orders.sql"],
+                        "rule_ids": ["PRJ-TZ-02"],
+                    },
+                }
+            ],
+        },
+        {
+            "id": "session-b",
+            "agent_id": "cursor-grok",
+            "title": "Refunds staging",
+            "created_at": "2026-12-03T00:00:00Z",
+            "messages": [
+                {
+                    "message_id": "msg-b",
+                    "input": "Add refunds.",
+                    "output": "Staged refunds with the New York conversion.",
+                    "reasoning": f"Followed memory {learning_id}, which I stored earlier.",
+                    "plan": ["Apply the lesson I stored earlier"],
+                    "metadata": {
+                        "kind": "decision",
+                        "files": ["models/staging/stg_shop__refunds.sql"],
+                        "rule_ids": ["PRJ-TZ-02"],
+                        "retrieved": [{"memory_id": learning_id, "query": "refunds timezone"}],
+                    },
+                }
+            ],
+        },
+    ]
+    memories = [
+        {
+            "id": learning_id,
+            "agent_id": "cursor-grok",
+            "conversation_id": "session-a",
+            "data": "Shop created_at is New York local time with no offset.",
+            "metadata": {},
+            "promoted": True,
+        },
+    ]
+    report = render_trace(
+        datapack_name="carryover-demo",
+        conversations=conversations,
+        memories=memories,
+        metrics={},
+        check_before=None,
+        check_after=None,
+        standard_ids=STANDARDS,
+        datapack_id="dp-1",
+        calls=[
+            {
+                "id": 1,
+                "at": "2026-12-03T00:00:01Z",
+                "conversation_id": "session-b",
+                "datapack_id": "dp-1",
+                "tool": "context_search",
+                "ms": 18,
+                "memory_n": 1,
+                "kb_n": 0,
+                "conversation_n": 0,
+                "ok": True,
+                "steps": [{"step": "memory_search", "ms": 8, "n": 1}],
+            },
+        ],
+    )
+    blob = report.markdown
+    assert "learned by cursor-grok in Revenue and evening orders, applied by cursor-grok in Refunds staging" not in blob
+    assert "not verified: learned and applied by the same agent (cursor-grok) in a later session" in blob
+    prose = explain_text(report, "msg-b")
+    assert prose is not None
+    assert "not verified: learned and applied by the same agent (cursor-grok) in a later session" in prose
+
+
 def test_rule_id_in_memory_text_links_sessions():
     report = render_trace(
         datapack_name="demo",

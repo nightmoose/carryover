@@ -10,6 +10,7 @@ from dataclasses import asdict
 from carryover.bench import render_markdown, run_bench
 from carryover.check import check
 from carryover.connect import connect
+from carryover.evalset import run_eval
 from carryover.meko import MekoClient, MekoError, _redact
 from carryover.seed import init_datapack
 from carryover.trace import explain_datapack, trace_datapack
@@ -61,6 +62,20 @@ def build_parser() -> argparse.ArgumentParser:
     bench_parser.add_argument("--agent", default="cursor", choices=["cursor", "claude", "codex"])
     bench_parser.add_argument("--agent-id", default=None)
     bench_parser.set_defaults(func=_cmd_bench)
+
+    eval_parser = sub.add_parser(
+        "eval", help="score honest provenance against ~40 labeled synthetic cases (no network)"
+    )
+    eval_parser.add_argument("--out", default="docs/eval")
+    eval_parser.set_defaults(func=_cmd_eval)
+
+    judge_parser = sub.add_parser(
+        "judge", help="no-login scripted walkthrough of the deterministic guarantee (no network)"
+    )
+    judge_parser.add_argument("--scenario", type=int, default=None, choices=range(1, 7))
+    judge_parser.add_argument("--interactive", action="store_true")
+    judge_parser.add_argument("--out", default="out/judge.md")
+    judge_parser.set_defaults(func=_cmd_judge)
     return parser
 
 
@@ -129,4 +144,17 @@ def _cmd_bench(args: argparse.Namespace) -> int:
         agent_id=args.agent_id,
     )
     print(render_markdown(payload), end="")
+    return 0
+
+
+def _cmd_eval(args: argparse.Namespace) -> int:
+    summary = run_eval(args.out)
+    print(summary["markdown"], end="")
+    return 0
+
+
+def _cmd_judge(args: argparse.Namespace) -> int:
+    from carryover.judge import run_judge
+
+    run_judge(scenario=args.scenario, interactive=args.interactive, out=args.out)
     return 0
